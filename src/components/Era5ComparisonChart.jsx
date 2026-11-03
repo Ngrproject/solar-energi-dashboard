@@ -7,29 +7,39 @@ import {
   Sun,
   Scale,
   Sparkles,
+  Flame,
 } from 'lucide-react';
 
 export default function Era5ComparisonChart({
   alignedData = [],
   timeZone = 'WIB',
+  panelScale = 1,
+  periodLabel = '',
 }) {
   // Metric visibility selector
-  // Default: Compare ERA5 with Daya PV (the 2 main metrics user requested)
   const [selectedParams, setSelectedParams] = useState({
     era5: true,
     p_pv: true,
     p_bat: false,
     lux: false,
+    dump: false,
   });
 
   // Scale mode:
-  // 'separate': Independent Y-axes (Daya 0-100W on Left, ERA5 0-1000 W/m² on Right) -> Easiest to read!
+  // 'separate': Independent Y-axes
   // 'normalized': 0 - 100% normalized view
-  // 'shared': Single shared scale (0 - 1200)
+  // 'shared': Single shared scale
   const [scaleMode, setScaleMode] = useState('separate');
 
   // Zoom preservation ref: stores user's current slider position so it NEVER resets back to start
-  const zoomRangeRef = useRef({ start: 0, end: 35 });
+  const defaultZoomEnd = alignedData.length <= 160 ? 100 : alignedData.length <= 1100 ? 50 : 35;
+  const zoomRangeRef = useRef({ start: 0, end: defaultZoomEnd });
+  const prevDataLen = useRef(alignedData.length);
+
+  if (prevDataLen.current !== alignedData.length) {
+    prevDataLen.current = alignedData.length;
+    zoomRangeRef.current = { start: 0, end: defaultZoomEnd };
+  }
 
   // Handle datazoom event to remember user's current timeline position
   const onEvents = useMemo(
@@ -61,16 +71,19 @@ export default function Era5ComparisonChart({
   // Quick preset shortcuts
   const applyPreset = (preset) => {
     if (preset === 'pv') {
-      setSelectedParams({ era5: true, p_pv: true, p_bat: false, lux: false });
+      setSelectedParams({ era5: true, p_pv: true, p_bat: false, lux: false, dump: false });
       setScaleMode('separate');
     } else if (preset === 'bat') {
-      setSelectedParams({ era5: true, p_pv: false, p_bat: true, lux: false });
+      setSelectedParams({ era5: true, p_pv: false, p_bat: true, lux: false, dump: false });
+      setScaleMode('separate');
+    } else if (preset === 'dump') {
+      setSelectedParams({ era5: true, p_pv: false, p_bat: false, lux: false, dump: true });
       setScaleMode('separate');
     } else if (preset === 'lux') {
-      setSelectedParams({ era5: true, p_pv: false, p_bat: false, lux: true });
+      setSelectedParams({ era5: true, p_pv: false, p_bat: false, lux: true, dump: false });
       setScaleMode('separate');
     } else if (preset === 'all') {
-      setSelectedParams({ era5: true, p_pv: true, p_bat: true, lux: true });
+      setSelectedParams({ era5: true, p_pv: true, p_bat: true, lux: true, dump: true });
       setScaleMode('separate');
     }
   };
@@ -91,12 +104,14 @@ export default function Era5ComparisonChart({
     const hasPower = selectedParams.p_pv || selectedParams.p_bat;
     const hasEra5 = selectedParams.era5;
     const hasLux = selectedParams.lux;
+    const hasDump = selectedParams.dump;
 
     // Build Y-Axes dynamically according to scaleMode and selected parameters
     let yAxisConfig = [];
     let powerAxisIndex = 0;
     let era5AxisIndex = 0;
     let luxAxisIndex = 0;
+    let dumpAxisIndex = 0;
 
     if (scaleMode === 'normalized') {
       // Single 0 - 100% Axis
@@ -114,12 +129,13 @@ export default function Era5ComparisonChart({
       powerAxisIndex = 0;
       era5AxisIndex = 0;
       luxAxisIndex = 0;
+      dumpAxisIndex = 0;
     } else if (scaleMode === 'shared') {
       // Single shared scale
       yAxisConfig = [
         {
           type: 'value',
-          name: 'Nilai Terpadu (W, W/m², lx)',
+          name: 'Nilai Terpadu (W, W/m², lx, %)',
           min: 0,
           max: null,
           nameTextStyle: { color: '#64748b', fontSize: 11 },
@@ -130,15 +146,18 @@ export default function Era5ComparisonChart({
       powerAxisIndex = 0;
       era5AxisIndex = 0;
       luxAxisIndex = 0;
+      dumpAxisIndex = 0;
     } else {
-      // 'separate' mode: Independent Y-axes so PV power (0-100W) is NOT squished by ERA5 (0-1000 W/m²)!
-      let currentIndex = 0;
+      // 'separate' mode: Independent Y-axes
+      let axisIdx = 0;
+      let leftAxisAssigned = false;
 
+      // 1. LEFT AXIS:
       if (hasPower) {
-        powerAxisIndex = currentIndex++;
+        const isScaled1m2 = panelScale === 4;
         yAxisConfig.push({
           type: 'value',
-          name: 'Daya Listrik (Watt)',
+          name: isScaled1m2 ? 'Daya PV 1 m² (W · W/m² eq)' : 'Daya Listrik (Watt)',
           position: 'left',
           min: 0,
           max: null,
@@ -152,40 +171,40 @@ export default function Era5ComparisonChart({
             formatter: '{value} W',
           },
         });
-      }
-
-      if (hasEra5) {
-        era5AxisIndex = currentIndex++;
+        powerAxisIndex = axisIdx;
+        axisIdx++;
+        leftAxisAssigned = true;
+      } else if (hasDump) {
+        // Place Dummy Load on LEFT axis when Power is not selected
         yAxisConfig.push({
           type: 'value',
-          name: 'Radiasi ERA5 (W/m²)',
-          position: hasPower ? 'right' : 'left',
+          name: 'Dummy Load (%)',
+          position: 'left',
           min: 0,
-          max: null,
-          nameTextStyle: { color: '#ea580c', fontWeight: 600, fontSize: 11 },
-          splitLine: hasPower ? { show: false } : { lineStyle: { color: '#f1f5f9' } },
-          axisLine: { show: true, lineStyle: { color: '#ea580c' } },
+          max: 100,
+          nameTextStyle: { color: '#e11d48', fontWeight: 600, fontSize: 11 },
+          splitLine: { lineStyle: { color: '#f1f5f9' } },
+          axisLine: { show: true, lineStyle: { color: '#e11d48' } },
           axisLabel: {
-            color: '#ea580c',
+            color: '#e11d48',
             fontSize: 10,
             fontFamily: 'JetBrains Mono, monospace',
-            formatter: '{value}',
+            formatter: '{value}%',
           },
         });
-      }
-
-      if (hasLux) {
-        luxAxisIndex = currentIndex++;
-        const isOffset = hasPower && hasEra5;
+        dumpAxisIndex = axisIdx;
+        axisIdx++;
+        leftAxisAssigned = true;
+      } else if (hasLux) {
+        // Place Lux on LEFT axis when neither Power nor Dummy Load is selected
         yAxisConfig.push({
           type: 'value',
           name: 'Sensor Lux (lx)',
-          position: 'right',
-          offset: isOffset ? 65 : 0,
+          position: 'left',
           min: 0,
           max: null,
           nameTextStyle: { color: '#8b5cf6', fontWeight: 600, fontSize: 11 },
-          splitLine: { show: false },
+          splitLine: { lineStyle: { color: '#f1f5f9' } },
           axisLine: { show: true, lineStyle: { color: '#8b5cf6' } },
           axisLabel: {
             color: '#8b5cf6',
@@ -194,6 +213,84 @@ export default function Era5ComparisonChart({
             formatter: (v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v),
           },
         });
+        luxAxisIndex = axisIdx;
+        axisIdx++;
+        leftAxisAssigned = true;
+      }
+
+      // 2. RIGHT AXIS: ERA5 Satellite
+      if (hasEra5) {
+        yAxisConfig.push({
+          type: 'value',
+          name: 'Radiasi ERA5 (W/m²)',
+          position: leftAxisAssigned ? 'right' : 'left',
+          min: 0,
+          max: null,
+          nameTextStyle: { color: '#ea580c', fontWeight: 600, fontSize: 11 },
+          splitLine: leftAxisAssigned ? { show: false } : { lineStyle: { color: '#f1f5f9' } },
+          axisLine: { show: true, lineStyle: { color: '#ea580c' } },
+          axisLabel: {
+            color: '#ea580c',
+            fontSize: 10,
+            fontFamily: 'JetBrains Mono, monospace',
+            formatter: '{value}',
+          },
+        });
+        era5AxisIndex = axisIdx;
+        axisIdx++;
+      }
+
+      // 3. SECONDARY RIGHT AXIS: Lux
+      let currentRightOffset = (hasEra5 && leftAxisAssigned) ? 70 : 0;
+
+      if (hasLux && (!leftAxisAssigned || hasPower || hasDump)) {
+        if (luxAxisIndex === 0 && !hasPower && !hasDump) {
+          // Already on left
+        } else {
+          yAxisConfig.push({
+            type: 'value',
+            name: 'Sensor Lux (lx)',
+            position: 'right',
+            offset: currentRightOffset,
+            min: 0,
+            max: null,
+            nameTextStyle: { color: '#8b5cf6', fontWeight: 600, fontSize: 11 },
+            splitLine: { show: false },
+            axisLine: { show: true, lineStyle: { color: '#8b5cf6' } },
+            axisLabel: {
+              color: '#8b5cf6',
+              fontSize: 10,
+              fontFamily: 'JetBrains Mono, monospace',
+              formatter: (v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v),
+            },
+          });
+          luxAxisIndex = axisIdx;
+          axisIdx++;
+          currentRightOffset += 65;
+        }
+      }
+
+      // 4. SECONDARY RIGHT AXIS: Dump Load (when Power is active)
+      if (hasDump && hasPower) {
+        yAxisConfig.push({
+          type: 'value',
+          name: 'Dummy Load (%)',
+          position: 'right',
+          offset: currentRightOffset,
+          min: 0,
+          max: 100,
+          nameTextStyle: { color: '#e11d48', fontWeight: 600, fontSize: 11 },
+          splitLine: { show: false },
+          axisLine: { show: true, lineStyle: { color: '#e11d48' } },
+          axisLabel: {
+            color: '#e11d48',
+            fontSize: 10,
+            fontFamily: 'JetBrains Mono, monospace',
+            formatter: '{value}%',
+          },
+        });
+        dumpAxisIndex = axisIdx;
+        axisIdx++;
       }
 
       // Fallback if no axes created
@@ -228,7 +325,7 @@ export default function Era5ComparisonChart({
 
     if (selectedParams.p_pv) {
       seriesList.push({
-        name: isNorm ? 'Daya PV (%)' : 'Daya PV (Watt)',
+        name: isNorm ? 'Daya PV (%)' : (panelScale === 4 ? 'Daya PV (1 m² eq)' : 'Daya PV (Watt)'),
         type: 'line',
         yAxisIndex: powerAxisIndex,
         smooth: true,
@@ -260,6 +357,26 @@ export default function Era5ComparisonChart({
       });
     }
 
+    if (selectedParams.dump) {
+      seriesList.push({
+        name: isNorm ? 'Dummy Load (%)' : 'Tingkat Dummy Load (%)',
+        type: 'line',
+        yAxisIndex: dumpAxisIndex,
+        smooth: true,
+        showSymbol: false,
+        sampling: 'lttb',
+        lineStyle: { width: 2.4, color: '#e11d48' },
+        itemStyle: { color: '#e11d48' },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(225, 29, 72, 0.22)' },
+            { offset: 1, color: 'rgba(225, 29, 72, 0.00)' },
+          ]),
+        },
+        data: alignedData.map((d) => (isNorm ? d.norm_dump : (d.dump_pwm || 0))),
+      });
+    }
+
     if (selectedParams.lux) {
       seriesList.push({
         name: isNorm ? 'Sensor Lux (%)' : 'Sensor Lux (lx)',
@@ -274,7 +391,7 @@ export default function Era5ComparisonChart({
       });
     }
 
-    const hasOffsetRightAxis = scaleMode === 'separate' && hasPower && hasEra5 && hasLux;
+    const hasOffsetRightAxis = scaleMode === 'separate' && hasPower && (hasLux || hasDump);
 
     return {
       backgroundColor: 'transparent',
@@ -298,9 +415,15 @@ export default function Era5ComparisonChart({
           const item = alignedData[idx];
           if (!item) return '';
 
+          const wibFormatted = item.wibTimestamp ? item.wibTimestamp.substring(11, 16) : '';
+          const utcFormatted = item.utcTimestamp ? item.utcTimestamp.substring(11, 16) : '';
+          const dualTimeHeader = timeZone === 'UTC'
+            ? `${item.displayTime} UTC ${wibFormatted ? `(${wibFormatted} WIB)` : ''}`
+            : `${item.displayTime} WIB ${utcFormatted ? `(${utcFormatted} UTC)` : ''}`;
+
           let html = `
             <div style="font-weight: 700; margin-bottom: 8px; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; display: flex; justify-content: space-between; gap: 16px;">
-              <span>🕒 ${item.displayTime} (${timeZone})</span>
+              <span>🕒 ${dualTimeHeader}</span>
               <span style="font-size: 10px; color: #64748b; font-weight: normal;">${item.sample_count} sampel</span>
             </div>
             <div style="display: flex; flex-direction: column; gap: 6px; font-size: 11px;">
@@ -318,8 +441,8 @@ export default function Era5ComparisonChart({
           if (selectedParams.p_pv) {
             html += `
               <div style="display: flex; justify-content: space-between; gap: 20px;">
-                <span style="color: #2563eb; font-weight: 600;">⚡ Daya PV (P_PV):</span>
-                <span style="font-weight: 700; font-family: monospace;">${item.watt_pv.toFixed(2)} W</span>
+                <span style="color: #2563eb; font-weight: 600;">⚡ Daya PV:</span>
+                <span style="font-weight: 700; font-family: monospace;">${item.watt_pv.toFixed(2)} W ${panelScale === 4 ? '(1 m² eq)' : ''}</span>
               </div>
             `;
           }
@@ -333,6 +456,15 @@ export default function Era5ComparisonChart({
             `;
           }
 
+          if (selectedParams.dump) {
+            html += `
+              <div style="display: flex; justify-content: space-between; gap: 20px;">
+                <span style="color: #e11d48; font-weight: 600;">🔥 Dummy Load:</span>
+                <span style="font-weight: 700; font-family: monospace;">${item.dump_pwm || 0}% PWM</span>
+              </div>
+            `;
+          }
+
           if (selectedParams.lux) {
             html += `
               <div style="display: flex; justify-content: space-between; gap: 20px;">
@@ -342,12 +474,11 @@ export default function Era5ComparisonChart({
             `;
           }
 
-          if (item.era5_w_m2 > 0 && selectedParams.p_pv) {
-            const ratio = (item.watt_pv / item.era5_w_m2).toFixed(3);
+          if (item.efficiency_pct !== null && item.efficiency_pct !== undefined && selectedParams.p_pv) {
             html += `
-              <div style="margin-top: 8px; pt: 6px; border-top: 1px dashed #e2e8f0; font-size: 10px; color: #475569; display: flex; justify-content: space-between;">
-                <span>Rasio Daya / Radiasi:</span>
-                <span style="font-weight: 700; color: #0284c7;">${ratio} W / (W/m²)</span>
+              <div style="margin-top: 6px; pt: 4px; border-top: 1px dashed #e2e8f0; font-size: 10px; color: #047857; display: flex; justify-content: space-between;">
+                <span>Estimasi Efisiensi (η):</span>
+                <span style="font-weight: 700;">${item.efficiency_pct}%</span>
               </div>
             `;
           }
@@ -362,10 +493,10 @@ export default function Era5ComparisonChart({
         right: 16,
         textStyle: { color: '#64748b', fontSize: 11, fontFamily: 'Inter, sans-serif' },
         icon: 'circle',
-        itemGap: 16,
+        itemGap: 14,
       },
       grid: {
-        left: hasPower ? '4%' : '3%',
+        left: hasPower || hasDump ? '4%' : '3%',
         right: hasOffsetRightAxis ? '9%' : '5%',
         bottom: '12%',
         top: '18%',
@@ -410,10 +541,10 @@ export default function Era5ComparisonChart({
       ],
       series: seriesList,
     };
-  }, [alignedData, selectedParams, scaleMode, timeZone]);
+  }, [alignedData, selectedParams, scaleMode, timeZone, panelScale]);
 
   return (
-    <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm">
+    <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs">
       {/* Header and Title */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between pb-4 border-b border-slate-100 gap-4">
         <div>
@@ -422,32 +553,38 @@ export default function Era5ComparisonChart({
               <Sun className="w-4 h-4" />
             </div>
             <h3 className="text-base font-bold text-slate-800">
-              Kurva Komparasi Per Jam: Satelit ERA5 vs Sensor Sistem
+              Kurva Komparasi Per Jam: Satelit ERA5 vs Panel Surya
             </h3>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Pilih parameter dan skala komparasi yang diinginkan untuk membandingkan bentuk kurva secara presisi ({timeZone}).
-          </p>
+            <p className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
+              <span>Resolusi: 1 Jam · Zona Waktu: {timeZone}</span>
+              {timeZone === 'UTC' && (
+                <span className="text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded text-[10px] font-semibold border border-indigo-100">
+                  WIB - 7 Jam (Puncak 05:00 UTC = 12:00 WIB)
+                </span>
+              )}
+              {periodLabel && <span>· Filter: {periodLabel}</span>}
+            </p>
         </div>
 
         {/* Scale Mode Switcher */}
         <div className="flex items-center bg-slate-100 p-1 rounded-xl self-start lg:self-auto text-xs font-semibold">
           <button
             onClick={() => setScaleMode('separate')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${scaleMode === 'separate'
-                ? 'bg-white text-blue-600 shadow-sm font-bold'
-                : 'text-slate-600 hover:text-slate-900'
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${scaleMode === 'separate'
+              ? 'bg-white text-blue-600 shadow-xs font-bold'
+              : 'text-slate-600 hover:text-slate-900'
               }`}
-            title="Sumbu Daya (0-100W) di kiri dan Radiasi (0-1000 W/m²) di kanan agar kurva tidak tenggelam"
+            title="Sumbu Daya di kiri dan Radiasi di kanan agar proporsional"
           >
             <Scale className="w-3.5 h-3.5" />
-            <span>Skala Mandiri (Ideal)</span>
+            <span>Skala Mandiri</span>
           </button>
           <button
             onClick={() => setScaleMode('normalized')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${scaleMode === 'normalized'
-                ? 'bg-white text-blue-600 shadow-sm font-bold'
-                : 'text-slate-600 hover:text-slate-900'
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${scaleMode === 'normalized'
+              ? 'bg-white text-blue-600 shadow-xs font-bold'
+              : 'text-slate-600 hover:text-slate-900'
               }`}
             title="Skala persentase 0-100% untuk membandingkan bentuk gelombang"
           >
@@ -456,9 +593,9 @@ export default function Era5ComparisonChart({
           </button>
           <button
             onClick={() => setScaleMode('shared')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${scaleMode === 'shared'
-                ? 'bg-white text-blue-600 shadow-sm font-bold'
-                : 'text-slate-600 hover:text-slate-900'
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${scaleMode === 'shared'
+              ? 'bg-white text-blue-600 shadow-xs font-bold'
+              : 'text-slate-600 hover:text-slate-900'
               }`}
             title="Satu sumbu nilai asli gabungan"
           >
@@ -472,42 +609,52 @@ export default function Era5ComparisonChart({
       <div className="mt-4 p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
         {/* Preset Buttons */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-slate-500 font-semibold text-[11px] mr-1">Preset Komparasi:</span>
+          <span className="text-slate-500 font-semibold text-[11px] mr-1">Preset:</span>
           <button
             onClick={() => applyPreset('pv')}
-            className={`px-2.5 py-1 rounded-lg font-bold transition-all ${selectedParams.era5 && selectedParams.p_pv && !selectedParams.p_bat && !selectedParams.lux
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+            className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${selectedParams.era5 && selectedParams.p_pv && !selectedParams.p_bat && !selectedParams.lux && !selectedParams.dump
+              ? 'bg-blue-600 text-white shadow-xs'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
           >
             ⚡ ERA5 vs Daya PV
           </button>
           <button
             onClick={() => applyPreset('bat')}
-            className={`px-2.5 py-1 rounded-lg font-bold transition-all ${selectedParams.era5 && !selectedParams.p_pv && selectedParams.p_bat && !selectedParams.lux
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+            className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${selectedParams.era5 && !selectedParams.p_pv && selectedParams.p_bat && !selectedParams.lux && !selectedParams.dump
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
           >
             🔋 ERA5 vs Baterai
           </button>
           <button
+            onClick={() => applyPreset('dump')}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${selectedParams.era5 && !selectedParams.p_pv && !selectedParams.p_bat && !selectedParams.lux && selectedParams.dump
+              ? 'bg-rose-600 text-white shadow-xs'
+              : 'bg-white border border-rose-200 text-rose-700 hover:bg-rose-50'
+              }`}
+          >
+            <Flame className="w-3 h-3 text-rose-500" />
+            <span>ERA5 vs Dummy Load</span>
+          </button>
+          <button
             onClick={() => applyPreset('lux')}
-            className={`px-2.5 py-1 rounded-lg font-bold transition-all ${selectedParams.era5 && !selectedParams.p_pv && !selectedParams.p_bat && selectedParams.lux
-                ? 'bg-purple-600 text-white shadow-xs'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+            className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${selectedParams.era5 && !selectedParams.p_pv && !selectedParams.p_bat && selectedParams.lux && !selectedParams.dump
+              ? 'bg-purple-600 text-white shadow-xs'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
           >
             💡 ERA5 vs Lux
           </button>
           <button
             onClick={() => applyPreset('all')}
-            className={`px-2.5 py-1 rounded-lg font-bold transition-all ${selectedParams.era5 && selectedParams.p_pv && selectedParams.p_bat && selectedParams.lux
-                ? 'bg-slate-800 text-white shadow-xs'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+            className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${selectedParams.era5 && selectedParams.p_pv && selectedParams.p_bat && selectedParams.lux && selectedParams.dump
+              ? 'bg-slate-800 text-white shadow-xs'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
           >
-            ☀️ Semua (4 Parameter)
+            Semua (5 Parameter)
           </button>
         </div>
 
@@ -517,48 +664,60 @@ export default function Era5ComparisonChart({
           {/* ERA5 */}
           <button
             onClick={() => toggleMetric('era5')}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all ${selectedParams.era5
-                ? 'bg-orange-50 border-orange-300 text-orange-700 shadow-2xs'
-                : 'bg-white border-slate-200 text-slate-400 opacity-60'
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${selectedParams.era5
+              ? 'bg-orange-50 border-orange-300 text-orange-700 shadow-2xs'
+              : 'bg-white border-slate-200 text-slate-400 opacity-60'
               }`}
           >
-            <span className={`w-2.5 h-2.5 rounded-full ${selectedParams.era5 ? 'bg-orange-600' : 'bg-slate-300'}`}></span>
+            <span className={`w-2 h-2 rounded-full ${selectedParams.era5 ? 'bg-orange-600' : 'bg-slate-300'}`}></span>
             <span>Radiasi ERA5</span>
           </button>
 
           {/* PV */}
           <button
             onClick={() => toggleMetric('p_pv')}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all ${selectedParams.p_pv
-                ? 'bg-blue-50 border-blue-300 text-blue-700 shadow-2xs'
-                : 'bg-white border-slate-200 text-slate-400 opacity-60'
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${selectedParams.p_pv
+              ? 'bg-blue-50 border-blue-300 text-blue-700 shadow-2xs'
+              : 'bg-white border-slate-200 text-slate-400 opacity-60'
               }`}
           >
-            <span className={`w-2.5 h-2.5 rounded-full ${selectedParams.p_pv ? 'bg-blue-600' : 'bg-slate-300'}`}></span>
+            <span className={`w-2 h-2 rounded-full ${selectedParams.p_pv ? 'bg-blue-600' : 'bg-slate-300'}`}></span>
             <span>Daya PV (Watt)</span>
           </button>
 
           {/* BAT */}
           <button
             onClick={() => toggleMetric('p_bat')}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all ${selectedParams.p_bat
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-2xs'
-                : 'bg-white border-slate-200 text-slate-400 opacity-60'
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${selectedParams.p_bat
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-2xs'
+              : 'bg-white border-slate-200 text-slate-400 opacity-60'
               }`}
           >
-            <span className={`w-2.5 h-2.5 rounded-full ${selectedParams.p_bat ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
+            <span className={`w-2 h-2 rounded-full ${selectedParams.p_bat ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
             <span>Daya Baterai</span>
+          </button>
+
+          {/* DUMP LOAD */}
+          <button
+            onClick={() => toggleMetric('dump')}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${selectedParams.dump
+              ? 'bg-rose-50 border-rose-300 text-rose-700 shadow-2xs'
+              : 'bg-white border-slate-200 text-slate-400 opacity-60'
+              }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${selectedParams.dump ? 'bg-rose-600' : 'bg-slate-300'}`}></span>
+            <span>Dummy Load (%)</span>
           </button>
 
           {/* LUX */}
           <button
             onClick={() => toggleMetric('lux')}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all ${selectedParams.lux
-                ? 'bg-purple-50 border-purple-300 text-purple-700 shadow-2xs'
-                : 'bg-white border-slate-200 text-slate-400 opacity-60'
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${selectedParams.lux
+              ? 'bg-purple-50 border-purple-300 text-purple-700 shadow-2xs'
+              : 'bg-white border-slate-200 text-slate-400 opacity-60'
               }`}
           >
-            <span className={`w-2.5 h-2.5 rounded-full ${selectedParams.lux ? 'bg-purple-500' : 'bg-slate-300'}`}></span>
+            <span className={`w-2 h-2 rounded-full ${selectedParams.lux ? 'bg-purple-500' : 'bg-slate-300'}`}></span>
             <span>Sensor Lux</span>
           </button>
         </div>
@@ -570,7 +729,7 @@ export default function Era5ComparisonChart({
           <Sun className="w-10 h-10 text-slate-300 mb-2 animate-pulse" />
           <p className="text-xs font-bold text-slate-600">Belum ada data untuk ditampilkan</p>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            Silakan unggah berkas CSV ERA5 atau klik "Muat Sampel ERA5 Cilacap".
+            Silakan pilih filter tanggal atau unggah berkas CSV ERA5.
           </p>
         </div>
       ) : (
@@ -584,31 +743,6 @@ export default function Era5ComparisonChart({
           />
         </div>
       )}
-
-      {/* Scale Explanation Note */}
-      <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-        <div className="flex items-center gap-2">
-          <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-          <span>
-            {scaleMode === 'separate' ? (
-              <span>
-                <strong>Mode Skala Mandiri Aktif:</strong> Daya PV (0-100W) menggunakan sumbu kiri dan Radiasi ERA5 (0-1000 W/m²) menggunakan sumbu kanan sehingga kedua kurva dapat dibandingkan dengan tinggi proporsional.
-              </span>
-            ) : scaleMode === 'normalized' ? (
-              <span>
-                <strong>Mode Normalisasi Aktif:</strong> Semua data diskalakan ke 0 - 100% dari nilai puncaknya untuk membandingkan bentuk kurva secara langsung.
-              </span>
-            ) : (
-              <span>
-                <strong>Mode Satu Sumbu:</strong> Menampilkan nilai asli semua parameter dalam satu sumbu bersama.
-              </span>
-            )}
-          </span>
-        </div>
-        <div className="text-[11px] text-slate-400 font-mono">
-          Posisi zoom tersimpan otomatis saat digeser
-        </div>
-      </div>
     </div>
   );
 }

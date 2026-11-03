@@ -245,6 +245,140 @@ export function parseEra5Csv(csvText, options = {}) {
 }
 
 /**
+ * Match a date string (YYYY-MM-DD) against an ERA5 date filter:
+ * Can be 'ALL', single date 'YYYY-MM-DD', month 'YYYY-MM',
+ * a week object { startDate, endDate }, or an array of dates.
+ */
+export function matchesEra5DateFilter(dateStr, filter) {
+  if (!filter || filter === 'ALL') return true;
+  if (!dateStr) return false;
+
+  if (Array.isArray(filter)) {
+    return filter.includes(dateStr);
+  }
+
+  if (typeof filter === 'object' && filter !== null) {
+    if (filter.startDate && filter.endDate) {
+      return dateStr >= filter.startDate && dateStr <= filter.endDate;
+    }
+    if (filter.dates && Array.isArray(filter.dates)) {
+      return filter.dates.includes(dateStr);
+    }
+  }
+
+  if (typeof filter === 'string') {
+    if (filter.length === 7) {
+      return dateStr.startsWith(filter);
+    }
+    return dateStr === filter;
+  }
+
+  return true;
+}
+
+/**
+ * Split a sorted list of unique date strings (YYYY-MM-DD) into structured weeks
+ */
+export function getAvailableWeeks(sortedDates = []) {
+  if (!sortedDates || !sortedDates.length) return [];
+
+  const monthGroups = {};
+  sortedDates.forEach((d) => {
+    const ym = d.substring(0, 7);
+    if (!monthGroups[ym]) monthGroups[ym] = [];
+    monthGroups[ym].push(d);
+  });
+
+  const MONTH_NAMES = {
+    '01': 'Januari', '02': 'Februari', '03': 'Maret', '04': 'April',
+    '05': 'Mei', '06': 'Juni', '07': 'Juli', '08': 'Agustus',
+    '09': 'September', '10': 'Oktober', '11': 'November', '12': 'Desember',
+  };
+
+  const weeks = [];
+
+  Object.entries(monthGroups).forEach(([ym, dates]) => {
+    const [year, month] = ym.split('-');
+    const monthName = MONTH_NAMES[month] || month;
+
+    const weekDefs = [
+      { startDay: 1, endDay: 7, weekNum: 1 },
+      { startDay: 8, endDay: 14, weekNum: 2 },
+      { startDay: 15, endDay: 21, weekNum: 3 },
+      { startDay: 22, endDay: 28, weekNum: 4 },
+      { startDay: 29, endDay: 31, weekNum: 5 },
+    ];
+
+    weekDefs.forEach(({ startDay, endDay, weekNum }) => {
+      const weekDates = dates.filter((d) => {
+        const day = parseInt(d.substring(8, 10), 10);
+        return day >= startDay && day <= endDay;
+      });
+
+      if (weekDates.length > 0) {
+        const startStr = weekDates[0];
+        const endStr = weekDates[weekDates.length - 1];
+        const startD = startStr.substring(8, 10);
+        const endD = endStr.substring(8, 10);
+
+        weeks.push({
+          id: `${ym}-W${weekNum}`,
+          key: `${ym}-W${weekNum}`,
+          weekNum,
+          monthStr: ym,
+          year,
+          monthName,
+          label: `Minggu ${weekNum}: ${startD} - ${endD} ${monthName} ${year} (${weekDates.length} Hari)`,
+          shortLabel: `Minggu ${weekNum} (${startD}-${endD} ${monthName.substring(0, 3)})`,
+          startDate: startStr,
+          endDate: endStr,
+          dates: weekDates,
+        });
+      }
+    });
+  });
+
+  return weeks;
+}
+
+/**
+ * Extract unique months from sorted date strings (YYYY-MM-DD)
+ */
+export function getAvailableMonths(sortedDates = []) {
+  if (!sortedDates || !sortedDates.length) return [];
+
+  const monthMap = new Map();
+  const MONTH_NAMES = {
+    '01': 'Januari', '02': 'Februari', '03': 'Maret', '04': 'April',
+    '05': 'Mei', '06': 'Juni', '07': 'Juli', '08': 'Agustus',
+    '09': 'September', '10': 'Oktober', '11': 'November', '12': 'Desember',
+  };
+
+  sortedDates.forEach((d) => {
+    const ym = d.substring(0, 7);
+    if (!monthMap.has(ym)) monthMap.set(ym, []);
+    monthMap.get(ym).push(d);
+  });
+
+  const months = [];
+  monthMap.forEach((dates, ym) => {
+    const [year, month] = ym.split('-');
+    const monthName = MONTH_NAMES[month] || month;
+    months.push({
+      id: ym,
+      monthStr: ym,
+      label: `${monthName} ${year} (${dates.length} Hari)`,
+      shortLabel: `${monthName} ${year}`,
+      startDate: dates[0],
+      endDate: dates[dates.length - 1],
+      dates,
+    });
+  });
+
+  return months;
+}
+
+/**
  * Resample & align sensor logs with ERA5 satellite hourly records.
  *
  * @param {Array} sensorLogs - Processed logs from solarService (or user sensor CSV)
@@ -252,7 +386,8 @@ export function parseEra5Csv(csvText, options = {}) {
  * @param {object} options
  * @param {'WIB' | 'UTC'} options.timeZone - Alignment timezone (default 'WIB')
  * @param {boolean} options.daylightOnly - Filter only daylight hours (06:00 - 18:00 WIB)
- * @param {string} options.dateFilter - Specific date 'YYYY-MM-DD' or 'ALL'
+ * @param {string | object | Array} options.dateFilter - Specific date 'YYYY-MM-DD', 'YYYY-MM', week object, or 'ALL'
+ * @param {number} options.panelScale - 1: 50 Wp (0.25 m² asli), 4: ekivalen 1 m² (×4)
  * @returns {Array} Array of matched and aligned hourly comparison records
  */
 export function alignHourlyData(sensorLogs = [], era5Records = [], options = {}) {
@@ -260,7 +395,10 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
     timeZone = 'WIB',
     daylightOnly = false,
     dateFilter = 'ALL',
+    panelScale = 1,
   } = options;
+
+  const scale = Number(panelScale) === 4 ? 4 : 1;
 
   if (!sensorLogs.length || !era5Records.length) return [];
 
@@ -296,6 +434,14 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
         hourKey = `${utcIso.substring(0, 10)} ${utcIso.substring(11, 13)}:00`;
         hourNum = parseInt(utcIso.substring(11, 13), 10);
         dateStr = utcIso.substring(0, 10);
+      } else if (log.timestamp && log.timestamp.length >= 16) {
+        const parsedWib = new Date(log.timestamp.replace(' ', 'T') + '+07:00');
+        if (!isNaN(parsedWib.getTime())) {
+          const iso = parsedWib.toISOString();
+          hourKey = `${iso.substring(0, 10)} ${iso.substring(11, 13)}:00`;
+          hourNum = parseInt(iso.substring(11, 13), 10);
+          dateStr = iso.substring(0, 10);
+        }
       }
     }
 
@@ -309,6 +455,7 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
         v_pv: [],
         v_bat: [],
         lux: [],
+        dump_load_pwm: [],
         dateStr,
         hourNum,
       });
@@ -320,6 +467,15 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
     if (log.v_pv !== undefined) bucket.v_pv.push(log.v_pv);
     if (log.v_bat !== undefined) bucket.v_bat.push(log.v_bat);
     if (log.lux_val !== undefined) bucket.lux.push(log.lux_val);
+
+    let pwm = log.dump_load_pwm;
+    if (pwm === undefined && log.load_status) {
+      const match = String(log.load_status).match(/(\d+)/);
+      if (match) pwm = parseInt(match[1], 10);
+      else if (String(log.load_status).toUpperCase().includes('ON')) pwm = 100;
+      else pwm = 0;
+    }
+    if (pwm !== undefined && !isNaN(pwm)) bucket.dump_load_pwm.push(pwm);
   });
 
   // Now iterate through ERA5 records and find exact hourly matches
@@ -331,7 +487,7 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
     const dateStr = timeZone === 'WIB' ? era.wibDateStr : era.utcDateStr;
 
     // Apply date filter
-    if (dateFilter && dateFilter !== 'ALL' && dateStr !== dateFilter) {
+    if (!matchesEra5DateFilter(dateStr, dateFilter)) {
       return;
     }
 
@@ -354,6 +510,7 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
     let lux = 0;
     let maxWattPv = 0;
     let maxLux = 0;
+    let dumpPwm = 0;
     let sampleCount = 0;
 
     if (sensorBucket && sensorBucket.p_pv.length > 0) {
@@ -367,6 +524,7 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
       lux = avg(sensorBucket.lux);
       maxWattPv = max(sensorBucket.p_pv);
       maxLux = max(sensorBucket.lux);
+      dumpPwm = sensorBucket.dump_load_pwm.length > 0 ? avg(sensorBucket.dump_load_pwm) : 0;
       sampleCount = sensorBucket.p_pv.length;
     } else {
       // In daylight mode, skip hours without sensor recordings
@@ -387,8 +545,14 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
       lux = 0;
       maxWattPv = 0;
       maxLux = 0;
+      dumpPwm = 0;
       sampleCount = 0;
     }
+
+    const rawPv = parseFloat(wattPv.toFixed(2));
+    const scaledPv = parseFloat((rawPv * scale).toFixed(2));
+    const pv1m2 = parseFloat((rawPv * 4.0).toFixed(2));
+    const eff = era.w_m2 > 25 ? parseFloat(((pv1m2 / era.w_m2) * 100).toFixed(1)) : null;
 
     aligned.push({
       timeKey: matchKey,
@@ -397,16 +561,23 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
       hourNum,
       displayTime: timeZone === 'WIB' ? era.wibTimestamp.substring(0, 16) : era.utcTimestamp.substring(0, 16),
       displayHour: `${String(hourNum).padStart(2, '0')}:00`,
+      wibTimestamp: era.wibTimestamp.substring(0, 16),
+      utcTimestamp: era.utcTimestamp.substring(0, 16),
       era5_w_m2: era.w_m2,
       era5_j_m2: era.raw_j_m2,
       era5_delta_j_m2: era.delta_j_m2,
-      watt_pv: parseFloat(wattPv.toFixed(2)),
+      watt_pv: scaledPv,
+      watt_pv_raw: rawPv,
+      watt_pv_1m2: pv1m2,
+      panel_scale: scale,
+      efficiency_pct: eff,
       watt_bat: parseFloat(wattBat.toFixed(2)),
       v_pv: parseFloat(vPv.toFixed(2)),
       v_bat: parseFloat(vBat.toFixed(2)),
       lux: parseFloat(lux.toFixed(1)),
-      max_watt_pv: parseFloat(maxWattPv.toFixed(2)),
+      max_watt_pv: parseFloat((maxWattPv * scale).toFixed(2)),
       max_lux: parseFloat(maxLux.toFixed(1)),
+      dump_pwm: parseFloat(dumpPwm.toFixed(0)),
       sample_count: sampleCount,
     });
   });
@@ -423,6 +594,7 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
       item.norm_pv = parseFloat(((item.watt_pv / maxPv) * 100).toFixed(1));
       item.norm_bat = parseFloat(((item.watt_bat / maxBat) * 100).toFixed(1));
       item.norm_lux = parseFloat(((item.lux / maxLux) * 100).toFixed(1));
+      item.norm_dump = item.dump_pwm !== undefined && item.dump_pwm !== null ? item.dump_pwm : 0;
     });
   }
 
@@ -500,18 +672,25 @@ export function calculateCorrelationStats(alignedData = []) {
       r2_bat: 0,
       r_lux: 0,
       r2_lux: 0,
+      r_dump: 0,
+      r2_dump: 0,
       r_lux_pv: 0,
       reg_pv: { m: 0, c: 0 },
       reg_bat: { m: 0, c: 0 },
       reg_lux: { m: 0, c: 0 },
+      reg_dump: { m: 0, c: 0 },
       peak_era5: 0,
       peak_pv: 0,
       peak_bat: 0,
       peak_lux: 0,
+      peak_dump: 0,
       mean_era5: 0,
       mean_pv: 0,
       mean_bat: 0,
       mean_lux: 0,
+      mean_dump: 0,
+      mean_efficiency: 0,
+      max_efficiency: 0,
     };
   }
 
@@ -519,39 +698,55 @@ export function calculateCorrelationStats(alignedData = []) {
   const pvVals = alignedData.map((d) => d.watt_pv);
   const batVals = alignedData.map((d) => d.watt_bat);
   const luxVals = alignedData.map((d) => d.lux);
+  const dumpVals = alignedData.map((d) => d.dump_pwm || 0);
 
   const r_pv = calculatePearsonR(eraVals, pvVals);
   const r_bat = calculatePearsonR(eraVals, batVals);
   const r_lux = calculatePearsonR(eraVals, luxVals);
+  const r_dump = calculatePearsonR(eraVals, dumpVals);
   const r_lux_pv = calculatePearsonR(luxVals, pvVals);
 
   const reg_pv = calculateLinearRegression(eraVals, pvVals);
   const reg_bat = calculateLinearRegression(eraVals, batVals);
   const reg_lux = calculateLinearRegression(eraVals, luxVals);
+  const reg_dump = calculateLinearRegression(eraVals, dumpVals);
 
   const count = alignedData.length;
-  const avg = (arr) => arr.reduce((a, b) => a + b, 0) / nOr1(arr.length);
   const nOr1 = (n) => (n > 0 ? n : 1);
+  const avg = (arr) => arr.reduce((a, b) => a + b, 0) / nOr1(arr.length);
+
+  const validEfficiencies = alignedData
+    .filter((d) => d.efficiency_pct !== null && d.efficiency_pct !== undefined && d.efficiency_pct > 0 && d.efficiency_pct <= 40)
+    .map((d) => d.efficiency_pct);
+  const mean_efficiency = validEfficiencies.length > 0 ? parseFloat(avg(validEfficiencies).toFixed(1)) : 0;
+  const max_efficiency = validEfficiencies.length > 0 ? parseFloat(Math.max(...validEfficiencies).toFixed(1)) : 0;
 
   return {
     count,
     r_pv: parseFloat(r_pv.toFixed(4)),
-    r2_pv: parseFloat((r_pv * r_pv).toFixed(4)),
+    r2_pv: parseFloat((r_pv * r_pv * 100).toFixed(2)),
     r_bat: parseFloat(r_bat.toFixed(4)),
-    r2_bat: parseFloat((r_bat * r_bat).toFixed(4)),
+    r2_bat: parseFloat((r_bat * r_bat * 100).toFixed(2)),
     r_lux: parseFloat(r_lux.toFixed(4)),
-    r2_lux: parseFloat((r_lux * r_lux).toFixed(4)),
+    r2_lux: parseFloat((r_lux * r_lux * 100).toFixed(2)),
+    r_dump: parseFloat(r_dump.toFixed(4)),
+    r2_dump: parseFloat((r_dump * r_dump * 100).toFixed(2)),
     r_lux_pv: parseFloat(r_lux_pv.toFixed(4)),
     reg_pv,
     reg_bat,
     reg_lux,
+    reg_dump,
     peak_era5: Math.max(...eraVals, 0),
     peak_pv: Math.max(...pvVals, 0),
     peak_bat: Math.max(...batVals, 0),
     peak_lux: Math.max(...luxVals, 0),
+    peak_dump: Math.max(...dumpVals, 0),
     mean_era5: parseFloat(avg(eraVals).toFixed(2)),
     mean_pv: parseFloat(avg(pvVals).toFixed(2)),
     mean_bat: parseFloat(avg(batVals).toFixed(2)),
     mean_lux: parseFloat(avg(luxVals).toFixed(1)),
+    mean_dump: parseFloat(avg(dumpVals).toFixed(1)),
+    mean_efficiency,
+    max_efficiency,
   };
 }

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import ReactECharts from 'echarts-for-react';
-import { TrendingUp, Zap, Sun, Battery } from 'lucide-react';
+import { TrendingUp, Zap, Sun, Battery, Flame } from 'lucide-react';
 import { getCorrelationStrength } from '../services/era5Service';
 
 function SingleScatterPlot({
@@ -136,7 +136,7 @@ function SingleScatterPlot({
         {/* Stats Pill */}
         <div className="flex items-center justify-between text-[11px] bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs mb-2">
           <span className="text-slate-500 font-medium">Koefisien Determinasi (R²):</span>
-          <span className="font-mono font-bold text-slate-800">{(r2 * 100).toFixed(1)}%</span>
+          <span className="font-mono font-bold text-slate-800">{r2}%</span>
         </div>
       </div>
 
@@ -182,6 +182,15 @@ export default function Era5CorrelationScatterCharts({ alignedData = [], stats }
     }));
   }, [alignedData]);
 
+  const dumpPoints = useMemo(() => {
+    return alignedData.map((d) => ({
+      x: d.era5_w_m2,
+      y: d.dump_pwm || 0,
+      time: d.displayTime,
+      samples: d.sample_count,
+    }));
+  }, [alignedData]);
+
   const luxPoints = useMemo(() => {
     return alignedData.map((d) => ({
       x: d.era5_w_m2,
@@ -194,7 +203,7 @@ export default function Era5CorrelationScatterCharts({ alignedData = [], stats }
   if (!stats) return null;
 
   return (
-    <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm mt-6">
+    <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs mt-6">
       <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-100">
         <div className="p-1.5 bg-blue-50 text-blue-600 rounded-xl border border-blue-100">
           <TrendingUp className="w-4 h-4" />
@@ -204,12 +213,12 @@ export default function Era5CorrelationScatterCharts({ alignedData = [], stats }
             Diagram Pencar Korelasi (Scatter Plots & Trendline)
           </h3>
           <p className="text-xs text-slate-500">
-            Visualisasi hubungan linear antara Radiasi Satelit ERA5 dengan setiap parameter sensor telemetri.
+            Hubungan linear antara Radiasi Satelit ERA5 dengan setiap parameter panel surya, baterai, dan dummy load.
           </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <SingleScatterPlot
           title="ERA5 vs Daya PV (Watt)"
           xName="Radiasi ERA5 (W/m²)"
@@ -233,6 +242,17 @@ export default function Era5CorrelationScatterCharts({ alignedData = [], stats }
           icon={Battery}
         />
         <SingleScatterPlot
+          title="ERA5 vs Dummy Load (%)"
+          xName="Radiasi ERA5 (W/m²)"
+          yName="Dummy Load (%)"
+          color="#e11d48"
+          points={dumpPoints}
+          regression={stats.reg_dump}
+          r={stats.r_dump}
+          r2={stats.r2_dump}
+          icon={Flame}
+        />
+        <SingleScatterPlot
           title="ERA5 vs Sensor Cahaya (Lux)"
           xName="Radiasi ERA5 (W/m²)"
           yName="Sensor Lux (lx)"
@@ -247,4 +267,3 @@ export default function Era5CorrelationScatterCharts({ alignedData = [], stats }
     </div>
   );
 }
-

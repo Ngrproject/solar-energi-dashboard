@@ -7,13 +7,20 @@ import {
   Sun,
   Zap,
   Battery,
-  Sparkles,
+  Flame,
+  Maximize2,
+  Calendar,
+  CalendarDays,
+  Table as TableIcon,
+  TrendingUp,
   BarChart3,
   RefreshCw,
-  Sliders,
-  Info,
+  Clock,
   Satellite,
-  Compass
+  Compass,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
 } from 'lucide-react';
 import Papa from 'papaparse';
 import {
@@ -21,690 +28,1128 @@ import {
   alignHourlyData,
   calculateCorrelationStats,
   getCorrelationStrength,
+  getAvailableWeeks,
+  getAvailableMonths,
 } from '../services/era5Service';
+import { fetchSolarLogsForSheets } from '../services/solarService';
 import Era5ComparisonChart from './Era5ComparisonChart';
 import Era5CorrelationScatterCharts from './Era5CorrelationScatterCharts';
 import Era5ComparisonTable from './Era5ComparisonTable';
 
-export default function Era5ComparisonPage({ logs = [] }) {
-  // ERA5 File State: initially empty (user must upload their CSV file first)
-  const [era5CsvText, setEra5CsvText] = useState('');
-  const [era5FileName, setEra5FileName] = useState('');
-  const [uploadError, setUploadError] = useState(null);
+  export default function Era5ComparisonPage({ logs = [], activeSheet = 'AUTO' }) {
+    // ERA5 File State
+    const [era5CsvText, setEra5CsvText] = useState('');
+    const [era5FileName, setEra5FileName] = useState('');
+    const [uploadError, setUploadError] = useState(null);
 
-  // Conversion & Settings
-  const [deaccumulate, setDeaccumulate] = useState(true); // true = ECMWF de-accumulation (Δ J/m² ÷ 3600), false = direct division
-  const [timeZone, setTimeZone] = useState('WIB'); // 'WIB' or 'UTC'
-  const [daylightOnly, setDaylightOnly] = useState(true); // true = 06:00 - 18:00 WIB
-  const [selectedDate, setSelectedDate] = useState('ALL');
-  const [viewTab, setChartViewTab] = useState('multi-axis'); // 'multi-axis' | 'normalized' | 'scatter'
+    // Auto-synchronized sensor logs matching the date range of the uploaded ERA5 CSV
+    const [autoSensorLogs, setAutoSensorLogs] = useState([]);
+    const [autoSensorSheetNames, setAutoSensorSheetNames] = useState([]);
+    const [isAutoFetchingSensor, setIsAutoFetchingSensor] = useState(false);
+    const [sensorFetchError, setSensorFetchError] = useState(null);
+    const [selectedSensorSheet, setSelectedSensorSheet] = useState('AUTO_ERA5');
 
-  // Custom Sensor CSV Option (optional override for `logs`)
-  const [useCustomSensor, setUseCustomSensor] = useState(false);
-  const [customSensorLogs, setCustomSensorLogs] = useState([]);
-  const [customSensorFileName, setCustomSensorFileName] = useState('');
+    // Conversion & Settings
+    const [deaccumulate, setDeaccumulate] = useState(true);
+    const [timeZone, setTimeZone] = useState('WIB'); // 'WIB' or 'UTC'
+    const [daylightOnly, setDaylightOnly] = useState(true); // true = 06:00 - 18:00 WIB
+    const [viewTab, setViewTab] = useState('chart'); // 'chart' | 'scatter' | 'table'
 
-  // Ref for ERA5 File Input
-  const fileInputRef = useRef(null);
+    // Period filter state: 'harian' | 'mingguan' | 'bulanan' | 'semua'
+    const [period, setPeriod] = useState('harian');
+    const [selectedDay, setSelectedDay] = useState('');
+    const [selectedWeekId, setSelectedWeekId] = useState('');
+    const [selectedMonthId, setSelectedMonthId] = useState('');
+    const [panelScale, setPanelScale] = useState(1); // 1 = 50 Wp (0.25 m²), 4 = 1 m² (×4)
 
-  // Timezone handler: resets selectedDate to 'ALL' to prevent timezone day-boundary cutoff
-  const handleTimeZoneChange = (newTz) => {
-    setTimeZone(newTz);
-    setSelectedDate('ALL');
-  };
+    // Custom Sensor CSV Option
+    const [useCustomSensor, setUseCustomSensor] = useState(false);
+    const [customSensorLogs, setCustomSensorLogs] = useState([]);
+    const [customSensorFileName, setCustomSensorFileName] = useState('');
 
-  // Detect whether uploaded CSV is already preprocessed hourly
-  const isPreprocessedHourly = useMemo(() => {
-    if (!era5CsvText) return false;
-    const lower = era5CsvText.substring(0, 600).toLowerCase();
-    return lower.includes('irradiansi_rata2') || lower.includes('per_jam');
-  }, [era5CsvText]);
+    const fileInputRef = useRef(null);
 
-  // Handle ERA5 File Upload
-  const handleEra5FileUpload = (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+    // Timezone handler
+    const handleTimeZoneChange = (newTz) => {
+      setTimeZone(newTz);
+    };
 
-    setUploadError(null);
-    setEra5FileName(file.name);
+    // Detect whether uploaded CSV is already preprocessed hourly
+    const isPreprocessedHourly = useMemo(() => {
+      if (!era5CsvText) return false;
+      const lower = era5CsvText.substring(0, 600).toLowerCase();
+      return lower.includes('irradiansi_rata2') || lower.includes('per_jam');
+    }, [era5CsvText]);
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const content = e.target?.result;
-      if (typeof content === 'string') {
-        const lower = content.toLowerCase();
-        if (
-          !lower.includes('radiasi') &&
-          !lower.includes('j_m2') &&
-          !lower.includes('irradiansi') &&
-          !lower.includes('ssrd')
-        ) {
-          setUploadError('Peringatan: Berkas CSV tidak terdeteksi memiliki kolom radiasi (radiasi_J_m2, irradiansi_rata2_W_m2, atau ssrd).');
-        }
-        setEra5CsvText(content);
+    // Parse ERA5 CSV
+    const era5Records = useMemo(() => {
+      if (!era5CsvText) return [];
+      return parseEra5Csv(era5CsvText, { deaccumulate });
+    }, [era5CsvText, deaccumulate]);
+
+    // Extract all unique year-month strings from era5Records
+    const era5MonthsInfo = useMemo(() => {
+      if (!era5Records || era5Records.length === 0) {
+        return { months: [], sheetNames: [], dateRangeStr: '', monthNamesStr: '' };
       }
-    };
-    reader.onerror = () => {
-      setUploadError('Gagal membaca berkas CSV.');
-    };
-    reader.readAsText(file);
-  };
+      const monthsSet = new Set();
+      era5Records.forEach((r) => {
+        const d = timeZone === 'WIB' ? r.wibDateStr : r.utcDateStr;
+        if (d && d.length >= 7) {
+          monthsSet.add(d.substring(0, 7));
+        }
+      });
 
-  // Handle Custom Sensor File Upload (e.g. from SD card or Seeder)
-  const handleSensorFileUpload = (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+      const months = Array.from(monthsSet).sort();
+      const sheetNames = months.map((ym) => {
+        const [y, m] = ym.split('-');
+        return `Log_${y}_${m}`;
+      });
 
-    setCustomSensorFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const content = e.target?.result;
-      if (typeof content === 'string') {
-        try {
-          const parsed = Papa.parse(content, { header: true, skipEmptyLines: true, dynamicTyping: true });
-          if (parsed.data && parsed.data.length > 0) {
-            // Check if rows can be processed
-            const rows = parsed.data.map((r) => {
-              const clean = {};
-              Object.keys(r).forEach((k) => (clean[k.trim().toLowerCase()] = r[k]));
-              const v_pv = parseFloat(clean.v_pv || 0);
-              const i_pv = parseFloat(clean.i_pv || 0);
-              const p_pv = parseFloat(clean.p_pv || v_pv * i_pv);
-              const v_bat = parseFloat(clean.v_bat || 0);
-              const i_bat = parseFloat(clean.i_bat || 0);
-              const p_bat = parseFloat(clean.p_bat || v_bat * i_bat);
-              const lux = parseFloat(clean.lux || clean.lux_val || 0);
-              const ts = clean.timestamp || clean['time stamp'] || '';
-              return {
-                timestamp: ts,
-                wibDateStr: ts.length >= 10 ? ts.substring(0, 10) : '',
-                wibTimeStr: ts.length >= 16 ? ts.substring(11, 16) : '',
-                p_pv,
-                p_bat,
-                v_pv,
-                v_bat,
-                lux_val: lux,
-              };
-            });
-            setCustomSensorLogs(rows);
-            setUseCustomSensor(true);
+      const monthLabels = {
+        '01': 'Januari', '02': 'Februari', '03': 'Maret', '04': 'April',
+        '05': 'Mei', '06': 'Juni', '07': 'Juli', '08': 'Agustus',
+        '09': 'September', '10': 'Oktober', '11': 'November', '12': 'Desember'
+      };
+      const monthNamesStr = months.map((ym) => {
+        const [y, m] = ym.split('-');
+        return `${monthLabels[m] || m} ${y}`;
+      }).join(', ');
+
+      const firstDate = era5Records[0]?.wibDateStr || '';
+      const lastDate = era5Records[era5Records.length - 1]?.wibDateStr || '';
+      const dateRangeStr = firstDate && lastDate ? `${firstDate} s/d ${lastDate}` : '';
+
+      return { months, sheetNames, dateRangeStr, monthNamesStr };
+    }, [era5Records, timeZone]);
+
+    // Extract available unique dates from era5Records
+    const availableDates = useMemo(() => {
+      const dates = new Set();
+      era5Records.forEach((r) => {
+        const d = timeZone === 'WIB' ? r.wibDateStr : r.utcDateStr;
+        if (d) dates.add(d);
+      });
+      return Array.from(dates).sort();
+    }, [era5Records, timeZone]);
+
+    const availableWeeks = useMemo(() => {
+      return getAvailableWeeks(availableDates);
+    }, [availableDates]);
+
+    const availableMonths = useMemo(() => {
+      return getAvailableMonths(availableDates);
+    }, [availableDates]);
+
+    // Synchronize initial period selections
+    useEffect(() => {
+      if (availableDates.length > 0) {
+        if (!selectedDay || !availableDates.includes(selectedDay)) {
+          const oct6 = availableDates.find((d) => d === '2026-10-06');
+          setSelectedDay(oct6 || availableDates[0]);
+        }
+      }
+    }, [availableDates]);
+
+    useEffect(() => {
+      if (availableWeeks.length > 0) {
+        if (!selectedWeekId || !availableWeeks.some((w) => w.id === selectedWeekId)) {
+          setSelectedWeekId(availableWeeks[0].id);
+        }
+      }
+    }, [availableWeeks]);
+
+    useEffect(() => {
+      if (availableMonths.length > 0) {
+        if (!selectedMonthId || !availableMonths.some((m) => m.id === selectedMonthId)) {
+          setSelectedMonthId(availableMonths[0].id);
+        }
+      }
+    }, [availableMonths]);
+
+  // Effective sheet names to fetch
+  const effectiveSheetNames = useMemo(() => {
+    if (selectedSensorSheet === 'AUTO_ERA5') {
+      return era5MonthsInfo.sheetNames.length > 0 ? era5MonthsInfo.sheetNames : [];
+    }
+    if (selectedSensorSheet === 'GLOBAL') {
+      return [];
+    }
+    return [selectedSensorSheet];
+  }, [selectedSensorSheet, era5MonthsInfo.sheetNames]);
+
+  // Automatically fetch sensor data for the period of uploaded ERA5 CSV
+  useEffect(() => {
+    if (selectedSensorSheet === 'GLOBAL' || !effectiveSheetNames.length) {
+      setAutoSensorLogs([]);
+      setAutoSensorSheetNames([]);
+      setIsAutoFetchingSensor(false);
+      return;
+    }
+
+    let isMounted = true;
+    setIsAutoFetchingSensor(true);
+    setSensorFetchError(null);
+
+    fetchSolarLogsForSheets(effectiveSheetNames)
+        .then((res) => {
+          if (!isMounted) return;
+          if (res && res.logs && res.logs.length > 0) {
+            setAutoSensorLogs(res.logs);
+            setAutoSensorSheetNames(res.sheets && res.sheets.length > 0 ? res.sheets : effectiveSheetNames);
+          } else {
+            setAutoSensorLogs([]);
+            setSensorFetchError(`Tidak ditemukan rekaman sensor pada sheet ${effectiveSheetNames.join(', ')}.`);
           }
-        } catch (err) {
-          console.error('Error parsing custom sensor CSV:', err);
-        }
+        })
+        .catch((err) => {
+          if (!isMounted) return;
+          console.error('Failed to auto-fetch sensor logs for ERA5 period:', err);
+          setSensorFetchError(`Gagal mengambil data sensor untuk sheet ${effectiveSheetNames.join(', ')}.`);
+        })
+        .finally(() => {
+          if (isMounted) setIsAutoFetchingSensor(false);
+        });
+
+      return () => {
+        isMounted = false;
+      };
+    }, [effectiveSheetNames.join(','), selectedSensorSheet]);
+
+    // Active sensor logs
+    const activeSensorLogs = useMemo(() => {
+      if (useCustomSensor && customSensorLogs.length > 0) {
+        return customSensorLogs;
       }
+      if (selectedSensorSheet === 'GLOBAL') {
+        return logs;
+      }
+      if (autoSensorLogs && autoSensorLogs.length > 0) {
+        return autoSensorLogs;
+      }
+      return logs;
+    }, [useCustomSensor, customSensorLogs, selectedSensorSheet, autoSensorLogs, logs]);
+
+    const handleManualRefreshSensorData = () => {
+      if (selectedSensorSheet === 'GLOBAL') return;
+      setIsAutoFetchingSensor(true);
+      setSensorFetchError(null);
+      fetchSolarLogsForSheets(effectiveSheetNames, true)
+        .then((res) => {
+          if (res && res.logs && res.logs.length > 0) {
+            setAutoSensorLogs(res.logs);
+            setAutoSensorSheetNames(res.sheets && res.sheets.length > 0 ? res.sheets : effectiveSheetNames);
+          } else {
+            setSensorFetchError(`Tidak ada data ditemukan pada sheet ${effectiveSheetNames.join(', ')}.`);
+          }
+        })
+        .catch(() => {
+          setSensorFetchError('Gagal menyegarkan data sensor.');
+        })
+        .finally(() => {
+          setIsAutoFetchingSensor(false);
+        });
     };
-    reader.readAsText(file);
-  };
 
-  // Determine active sensor logs
-  const activeSensorLogs = useMemo(() => {
-    return useCustomSensor && customSensorLogs.length > 0 ? customSensorLogs : logs;
-  }, [useCustomSensor, customSensorLogs, logs]);
+    // Handle ERA5 File Upload
+    const handleEra5FileUpload = (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
 
-  // Parse ERA5 CSV
-  const era5Records = useMemo(() => {
-    if (!era5CsvText) return [];
-    return parseEra5Csv(era5CsvText, { deaccumulate });
-  }, [era5CsvText, deaccumulate]);
+      setUploadError(null);
+      setEra5FileName(file.name);
 
-  // Align sensor data with ERA5 hourly timestamps
-  const alignedData = useMemo(() => {
-    return alignHourlyData(activeSensorLogs, era5Records, {
-      timeZone,
-      daylightOnly,
-      dateFilter: selectedDate,
-    });
-  }, [activeSensorLogs, era5Records, timeZone, daylightOnly, selectedDate]);
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const content = e.target?.result;
+        if (typeof content === 'string') {
+          const lower = content.toLowerCase();
+          if (
+            !lower.includes('radiasi') &&
+            !lower.includes('j_m2') &&
+            !lower.includes('irradiansi') &&
+            !lower.includes('ssrd')
+          ) {
+            setUploadError('Peringatan: Berkas CSV tidak terdeteksi memiliki kolom radiasi (radiasi_J_m2, irradiansi_rata2_W_m2, atau ssrd).');
+          }
+          setEra5CsvText(content);
+        }
+      };
+      reader.onerror = () => {
+        setUploadError('Gagal membaca berkas CSV.');
+      };
+      reader.readAsText(file);
+    };
 
-  // Extract available dates for date dropdown
-  const availableDates = useMemo(() => {
-    const dates = new Set();
-    era5Records.forEach((r) => {
-      const d = timeZone === 'WIB' ? r.wibDateStr : r.utcDateStr;
-      if (d) dates.add(d);
-    });
-    return Array.from(dates).sort();
-  }, [era5Records, timeZone]);
+    const handleResetFile = () => {
+      setEra5CsvText('');
+      setEra5FileName('');
+      setUploadError(null);
+      setAutoSensorLogs([]);
+      setAutoSensorSheetNames([]);
+      setSensorFetchError(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    };
 
-  // Calculate correlation statistics
-  const stats = useMemo(() => {
-    return calculateCorrelationStats(alignedData);
-  }, [alignedData]);
+    // Active filter payload passed to alignHourlyData
+    const activeDateFilter = useMemo(() => {
+      if (period === 'harian') {
+        return selectedDay || 'ALL';
+      }
+      if (period === 'mingguan') {
+        const activeWeek = availableWeeks.find((w) => w.id === selectedWeekId);
+        return activeWeek ? activeWeek : 'ALL';
+      }
+      if (period === 'bulanan') {
+        return selectedMonthId || 'ALL';
+      }
+      return 'ALL';
+    }, [period, selectedDay, selectedWeekId, selectedMonthId, availableWeeks]);
 
-  const strengthPv = getCorrelationStrength(stats.r_pv);
-  const strengthBat = getCorrelationStrength(stats.r_bat);
-  const strengthLux = getCorrelationStrength(stats.r_lux);
+    // Human-readable period label
+    const periodLabel = useMemo(() => {
+      if (period === 'harian') {
+        return selectedDay ? `Harian: ${selectedDay}` : 'Semua Hari';
+      }
+      if (period === 'mingguan') {
+        const activeWeek = availableWeeks.find((w) => w.id === selectedWeekId);
+        return activeWeek ? activeWeek.label : 'Mingguan';
+      }
+      if (period === 'bulanan') {
+        const activeMonth = availableMonths.find((m) => m.id === selectedMonthId);
+        return activeMonth ? `Bulan ${activeMonth.label}` : 'Bulanan';
+      }
+      return `Semua Data (${availableDates.length} Hari)`;
+    }, [period, selectedDay, selectedWeekId, selectedMonthId, availableWeeks, availableMonths, availableDates]);
 
-  return (
-    <div className="space-y-6">
-      {/* PAGE HEADER BANNER */}
-      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
-        <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-400/20 via-transparent to-transparent pointer-events-none"></div>
+    // Align sensor data with ERA5 hourly timestamps
+    const alignedData = useMemo(() => {
+      return alignHourlyData(activeSensorLogs, era5Records, {
+        timeZone,
+        daylightOnly,
+        dateFilter: activeDateFilter,
+        panelScale,
+      });
+    }, [activeSensorLogs, era5Records, timeZone, daylightOnly, activeDateFilter, panelScale]);
 
-        <div className="relative z-10 max-w-4xl">
-          <div className="flex flex-wrap items-center gap-2 mb-3">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-500/30 text-blue-200 border border-blue-400/30">
-              <Satellite className="w-3.5 h-3.5 text-blue-300" />
-              Satelit ERA5 ECMWF Reanalysis
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/30 text-amber-200 border border-amber-400/30">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              Konversi J/m² → W/m² Terintegrasi
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/30 text-emerald-200 border border-emerald-400/30">
-              <Compass className="w-3.5 h-3.5 text-emerald-300" />
-              Resampling Per Jam
-            </span>
+    // Calculate correlation statistics
+    const stats = useMemo(() => {
+      return calculateCorrelationStats(alignedData);
+    }, [alignedData]);
+
+    // Navigation handlers
+    const currentDayIdx = availableDates.indexOf(selectedDay);
+    const canPrevDay = currentDayIdx > 0;
+    const canNextDay = currentDayIdx >= 0 && currentDayIdx < availableDates.length - 1;
+    const handlePrevDay = () => {
+      if (canPrevDay) setSelectedDay(availableDates[currentDayIdx - 1]);
+    };
+    const handleNextDay = () => {
+      if (canNextDay) setSelectedDay(availableDates[currentDayIdx + 1]);
+    };
+
+    const currentWeekIdx = availableWeeks.findIndex((w) => w.id === selectedWeekId);
+    const canPrevWeek = currentWeekIdx > 0;
+    const canNextWeek = currentWeekIdx >= 0 && currentWeekIdx < availableWeeks.length - 1;
+    const handlePrevWeek = () => {
+      if (canPrevWeek) setSelectedWeekId(availableWeeks[currentWeekIdx - 1].id);
+    };
+    const handleNextWeek = () => {
+      if (canNextWeek) setSelectedWeekId(availableWeeks[currentWeekIdx + 1].id);
+    };
+
+    const currentMonthIdx = availableMonths.findIndex((m) => m.id === selectedMonthId);
+    const canPrevMonth = currentMonthIdx > 0;
+    const canNextMonth = currentMonthIdx >= 0 && currentMonthIdx < availableMonths.length - 1;
+    const handlePrevMonth = () => {
+      if (canPrevMonth) setSelectedMonthId(availableMonths[currentMonthIdx - 1].id);
+    };
+    const handleNextMonth = () => {
+      if (canNextMonth) setSelectedMonthId(availableMonths[currentMonthIdx + 1].id);
+    };
+
+    const strengthPv = getCorrelationStrength(stats.r_pv);
+    const strengthBat = getCorrelationStrength(stats.r_bat);
+    const strengthDump = getCorrelationStrength(stats.r_dump);
+    const strengthLux = getCorrelationStrength(stats.r_lux);
+
+    return (
+      <div className="space-y-6">
+        {/* PAGE HEADER BANNER */}
+        <div className="bg-gradient-to-r from-blue-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 sm:p-7 shadow-xl relative overflow-hidden">
+          <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-400/20 via-transparent to-transparent pointer-events-none"></div>
+
+          <div className="relative z-10 max-w-4xl">
+            <div className="flex flex-wrap items-center gap-2 mb-2.5">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-blue-200 border border-white/15 backdrop-blur-xs">
+                <Satellite className="w-3.5 h-3.5 text-blue-300" />
+                Satelit ERA5 ECMWF
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/10 text-white/80">
+                Satuan: W/m²
+              </span>
+            </div>
+
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight mb-2">
+              Komparasi Satelit ERA5
+            </h2>
+            <p className="text-sm text-blue-100/85 leading-relaxed max-w-3xl">
+              Validasi dan perbandingan radiasi matahari permukaan satelit ERA5 ECMWF terhadap kinerja daya panel surya, pengisian baterai, dan pelepasan beban dummy load.
+            </p>
           </div>
-
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Validasi & Komparasi Data Satelit ERA5
-          </h1>
-          <p className="text-sm text-slate-300 mt-2 leading-relaxed">
-            Bandingkan radiasi matahari permukaan dari satelit ERA5 dengan daya panel surya (Watt PV),
-            daya pengisian baterai (Watt BAT), dan sensor cahaya (Lux) pada interval per jam untuk menganalisis korelasi dan akurasi estimasi energi.
-          </p>
         </div>
-      </div>
 
-      {/* SECTION 1: UPLOAD & CONFIGURATION CONTROLS */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* ERA5 CSV Upload Card */}
-        <div className="lg:col-span-2 bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-blue-50 text-blue-600 rounded-xl border border-blue-100">
-                  <UploadCloud className="w-5 h-5" />
+        {/* SECTION 1: UPLOAD CARD & TIME/CONVERSION CONFIG */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* CARD 1: UPLOAD ERA5 FILE (.CSV) */}
+          <div className="lg:col-span-6 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2 text-slate-800 font-extrabold text-sm sm:text-base">
+                  <span className="p-2 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/60 shadow-2xs">
+                    <UploadCloud className="w-4 h-4" />
+                  </span>
+                  <span>1. Unggah Berkas Satelit ERA5 (.csv)</span>
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-800">
-                    1. Unggah Berkas Satelit ERA5 (.csv)
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Format Google Earth Engine (system:index, radiasi_J_m2, waktu, .geo)
-                  </p>
+                {era5Records.length > 0 && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    {era5Records.length.toLocaleString('id-ID')} Data ERA5
+                  </span>
+                )}
+              </div>
+
+              <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+                Mendukung format Google Earth Engine / ECMWF (kolom <code className="text-blue-700 bg-blue-50 px-1 rounded font-mono">radiasi_J_m2</code>, <code className="text-blue-700 bg-blue-50 px-1 rounded font-mono">irradiansi_rata2_W_m2</code>, <code className="text-slate-700 bg-slate-100 px-1 rounded font-mono">waktu</code>).
+              </p>
+
+              {/* Drop / Browse Area */}
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50/60 hover:bg-blue-50/40 rounded-2xl p-6 text-center cursor-pointer transition-all duration-200 group"
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv"
+                  onChange={handleEra5FileUpload}
+                  className="hidden"
+                />
+                <UploadCloud className="w-8 h-8 text-slate-400 group-hover:text-blue-600 mx-auto transition-colors" />
+                <div className="mt-2 text-xs font-bold text-slate-700 group-hover:text-blue-600">
+                  Klik untuk Memilih File CSV atau Drag & Drop di sini
+                </div>
+                <div className="text-[11px] text-slate-400 mt-1">
+                  Contoh: ERA5Land_Radiasi_Cilacap_2026-10-01_sampai_2026-10-28.csv
                 </div>
               </div>
 
-              {era5Records.length > 0 && (
-                <span className="flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {era5Records.length} Titik Data ERA5
-                </span>
+              {/* Upload Feedback */}
+              {uploadError && (
+                <div className="mt-3 p-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{uploadError}</span>
+                </div>
+              )}
+
+              {/* Loaded File Info Pill */}
+              {era5FileName && (
+                <div className="mt-3 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs flex items-center justify-between">
+                  <div className="flex items-center gap-2 truncate">
+                    <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span className="font-semibold text-slate-800 truncate">{era5FileName}</span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 ml-2">
+                    <button
+                      onClick={() => fileInputRef.current?.click()}
+                      className="text-blue-600 hover:underline font-semibold text-[11px] cursor-pointer"
+                    >
+                      Ganti File
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      onClick={handleResetFile}
+                      className="text-rose-600 hover:underline font-semibold text-[11px] cursor-pointer"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
 
-            {/* Drop / Browse Area */}
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              className="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50/60 hover:bg-blue-50/40 rounded-2xl p-6 text-center cursor-pointer transition-all duration-200 group"
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".csv"
-                onChange={handleEra5FileUpload}
-                className="hidden"
-              />
-              <UploadCloud className="w-8 h-8 text-slate-400 group-hover:text-blue-600 mx-auto transition-colors" />
-              <div className="mt-2 text-xs font-bold text-slate-700 group-hover:text-blue-600">
-                Klik untuk Memilih File CSV atau Drag & Drop di sini
+            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+              <div>
+                {availableDates.length > 0 ? (
+                  <span>
+                    Rentang: <strong className="text-slate-700 font-mono">{availableDates[0]}</strong> s/d{' '}
+                    <strong className="text-slate-700 font-mono">{availableDates[availableDates.length - 1]}</strong>
+                  </span>
+                ) : (
+                  <span className="italic text-slate-400">Silakan unggah berkas CSV ERA5</span>
+                )}
               </div>
-              <div className="text-[11px] text-slate-400 mt-1">
-                Contoh: ERA5Land_Radiasi_Cilacap_2026-10-01_sampai_2026-10-28.csv
+              {era5FileName && (
+                <button
+                  onClick={handleResetFile}
+                  className="text-xs font-bold text-rose-600 hover:text-rose-800 transition-colors cursor-pointer"
+                >
+                  Reset / Hapus
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* CARD 2: CONVERSION & RESOLUTION SETTINGS */}
+          <div className="lg:col-span-6 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2 text-slate-800 font-extrabold text-sm sm:text-base">
+                  <span className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200/60 shadow-2xs">
+                    <Clock className="w-4 h-4" />
+                  </span>
+                  <span>2. Penyelarasan Waktu & Resolusi Data</span>
+                </div>
+                <span className="text-[11px] font-medium text-slate-400">Satuan W/m² Terintegrasi</span>
+              </div>
+
+              <div className="space-y-3.5 text-xs">
+                {/* CONVERSION METHOD */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="font-semibold text-slate-700">Metode Konversi:</label>
+                    {isPreprocessedHourly && (
+                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                        Fluks Per Jam Terdeteksi
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => setDeaccumulate(true)}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${deaccumulate
+                        ? 'bg-blue-50 border-blue-300 text-blue-900 font-bold shadow-xs'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                    >
+                      <div className="text-[12px] flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-blue-600"></span>
+                        De-akumulasi Δ
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-normal mt-0.5">
+                        Fisika ECMWF (0-1000 W/m²)
+                      </div>
+                    </button>
+
+                    <button
+                      onClick={() => setDeaccumulate(false)}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${!deaccumulate
+                        ? 'bg-blue-50 border-blue-300 text-blue-900 font-bold shadow-xs'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                    >
+                      <div className="text-[12px] flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-slate-400"></span>
+                        Bagi Langsung
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-normal mt-0.5">
+                        J/m² ÷ 3600 detik
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                {/* TIMEZONE SELECTOR */}
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Zona Waktu Komparasi:</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => handleTimeZoneChange('WIB')}
+                      className={`py-2 px-3 rounded-xl border font-bold transition-all cursor-pointer ${timeZone === 'WIB'
+                        ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                    >
+                      WIB (UTC+7)
+                    </button>
+                    <button
+                      onClick={() => handleTimeZoneChange('UTC')}
+                      className={`py-2 px-3 rounded-xl border font-bold transition-all cursor-pointer ${timeZone === 'UTC'
+                        ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                    >
+                      UTC Standar
+                    </button>
+                  </div>
+                </div>
+
+                {/* DAYLIGHT FILTER SWITCH */}
+                <div className="flex items-center justify-between pt-1">
+                  <div>
+                    <span className="font-semibold text-slate-700">Filter Jam Penyinaran:</span>
+                    <div className="text-[10px] text-slate-500 font-medium">
+                      {daylightOnly ? 'Jam Siang (06:00 - 18:00 WIB)' : '24 Jam Penuh'}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setDaylightOnly(!daylightOnly)}
+                    className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${daylightOnly ? 'bg-blue-600 justify-end' : 'bg-slate-300 justify-start'
+                      }`}
+                    title={daylightOnly ? "Beralih ke mode 24 jam penuh" : "Beralih ke hanya jam siang"}
+                  >
+                    <span className="bg-white w-4 h-4 rounded-full shadow-md block"></span>
+                  </button>
+                </div>
+
+                {/* PANEL AREA MULTIPLIER / SCALING (0.25 m² vs 1.0 m²) */}
+                <div className="pt-2 border-t border-slate-100">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                      <Maximize2 className="w-3.5 h-3.5 text-blue-600" />
+                      Skala Luas Panel:
+                    </span>
+                    <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
+                      {panelScale === 4 ? '1 m² (200 Wp)' : '50 Wp (0.25 m²)'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => setPanelScale(1)}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${panelScale === 1
+                        ? 'bg-blue-50 border-blue-300 text-blue-900 font-bold shadow-xs'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                    >
+                      <div className="text-[11px] font-bold flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full ${panelScale === 1 ? 'bg-blue-600' : 'bg-slate-300'}`}></span>
+                        50 Wp (0.25 m²)
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-normal mt-0.5">
+                        Daya aktual panel fisik
+                      </div>
+                    </button>
+
+                    <button
+                      onClick={() => setPanelScale(4)}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${panelScale === 4
+                        ? 'bg-blue-600 border-blue-600 text-white font-bold shadow-xs'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                    >
+                      <div className={`text-[11px] font-bold flex items-center gap-1.5 ${panelScale === 4 ? 'text-white' : 'text-slate-800'}`}>
+                        <span className={`w-2 h-2 rounded-full ${panelScale === 4 ? 'bg-emerald-300' : 'bg-slate-300'}`}></span>
+                        Ekivalen 1 m² (200 Wp)
+                      </div>
+                      <div className={`text-[10px] font-normal mt-0.5 ${panelScale === 4 ? 'text-blue-100' : 'text-slate-500'}`}>
+                        Normalisasi luas standar (×4)
+                      </div>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Upload Feedback */}
-            {uploadError && (
-              <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
-                <span>{uploadError}</span>
-              </div>
-            )}
-
-            {/* Loaded File Info Pill */}
-            {era5FileName && (
-              <div className="mt-3 p-3 rounded-xl bg-blue-50/60 border border-blue-200/80 text-xs flex items-center justify-between">
-                <div className="flex items-center gap-2 truncate">
-                  <FileText className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span className="font-semibold text-slate-800 truncate">{era5FileName}</span>
-                </div>
+            {/* SENSOR SHEET SELECTION BAR */}
+            <div className="mt-4 pt-3 border-t border-slate-100 flex flex-col gap-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-700 font-bold flex items-center gap-1.5">
+                  <Compass className="w-3.5 h-3.5 text-blue-600" />
+                  Sheet Sensor Darat:
+                </span>
                 <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-[11px] font-bold text-blue-600 hover:underline shrink-0 ml-2"
+                  onClick={handleManualRefreshSensorData}
+                  disabled={isAutoFetchingSensor}
+                  className="flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer"
+                  title="Segarkan data dari Google Sheets sekarang"
                 >
-                  Ganti File
+                  <RefreshCw className={`w-3 h-3 ${isAutoFetchingSensor ? 'animate-spin' : ''}`} />
+                  Segarkan Sheet
                 </button>
               </div>
-            )}
-          </div>
 
-          {/* Upload Status Bar */}
-          <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs text-slate-500">
-              {availableDates.length > 0 ? (
-                <span>
-                  Rentang Waktu: <strong className="text-slate-700">{availableDates[0]}</strong> s/d{' '}
-                  <strong className="text-slate-700">{availableDates[availableDates.length - 1]}</strong>
-                </span>
-              ) : (
-                <span className="italic text-amber-600 font-medium">Wajib mengunggah berkas CSV satelit untuk memulai</span>
-              )}
-            </div>
-
-            {era5FileName && (
-              <button
-                onClick={() => {
-                  setEra5CsvText('');
-                  setEra5FileName('');
-                  setUploadError(null);
-                  if (fileInputRef.current) fileInputRef.current.value = '';
-                }}
-                className="text-xs font-semibold text-rose-600 hover:text-rose-800 transition-colors"
-              >
-                Hapus / Reset File
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Conversion & Filter Settings Card */}
-        <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100 mb-4">
-              <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100">
-                <Sliders className="w-5 h-5" />
+              <div className="relative">
+                <select
+                  value={selectedSensorSheet}
+                  onChange={(e) => setSelectedSensorSheet(e.target.value)}
+                  className="w-full text-xs font-semibold bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer transition-colors"
+                >
+                  <option value="AUTO_ERA5">
+                    Otomatis: Sesuai Berkas ERA5 ({effectiveSheetNames.join(', ') || 'Log_2026_10'})
+                    Otomatis: Sesuai Berkas ERA5 ({era5MonthsInfo.sheetNames.join(', ') || 'Menunggu Berkas CSV'})
+                  </option>
+                  <option value="Log_2026_10">Log_2026_10 (Oktober 2026 — 2.122 Logs)</option>
+                  <option value="Log_2026_11">Log_2026_11 (November 2026 — 132 Logs)</option>
+                  <option value="Log_2026_09">Log_2026_09 (September 2026)</option>
+                  <option value="GLOBAL">Gunakan Sheet Live Dashboard ({activeSheet})</option>
+                </select>
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800">
-                  2. Konversi & Penyelarasan Waktu
-                </h3>
-                <p className="text-xs text-slate-500">Fisika J/m² → W/m² & Zona Waktu</p>
-              </div>
-            </div>
 
-            {/* Formula Explanation / Preprocessed Status Badge */}
-            {isPreprocessedHourly ? (
-              <div className="p-3 bg-emerald-50/80 border border-emerald-200/90 rounded-2xl mb-4 text-xs">
-                <div className="flex items-center gap-1.5 font-bold text-emerald-800 mb-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>Format Fluks Per Jam Terdeteksi:</span>
-                </div>
-                <div className="font-mono text-[11px] text-emerald-950 bg-white/80 px-2 py-1 rounded-lg border border-emerald-200/60 mb-1">
-                  irradiansi_rata2_W_m2 (ERA5-Land)
-                </div>
-                <p className="text-[10px] text-emerald-700 leading-tight">
-                  Berkas CSV ini sudah berisi data fluks radiasi per jam yang sudah dihitung langsung oleh ERA5-Land (bukan data akumulatif). Maka nilai <strong>De-akumulasi</strong> dan <strong>Bagi Langsung</strong> bernilai <strong>identik</strong> ({stats.peak_era5.toFixed(1)} W/m²).
-                </p>
-              </div>
-            ) : (
-              <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-2xl mb-4 text-xs">
-                <div className="flex items-center gap-1.5 font-bold text-amber-800 mb-1">
-                  <Info className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>Rumus Konversi Fisika:</span>
-                </div>
-                <div className="font-mono text-[11px] text-amber-900 bg-white/70 px-2 py-1 rounded-lg border border-amber-200/50">
-                  W/m² = Δ Energi (J/m²) ÷ 3600 detik
-                </div>
-                <p className="text-[10px] text-amber-700 mt-1 leading-tight">
-                  Data ERA5 SSRD mengakumulasi energi radiasi harian mulai 00:00 UTC. De-akumulasi menghitung fluks per jam secara presisi.
-                </p>
-              </div>
-            )}
-
-            {/* Settings Toggles */}
-            <div className="space-y-3 text-xs">
-              {/* De-accumulation Mode */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="font-semibold text-slate-700">Metode Konversi:</label>
-                  {isPreprocessedHourly && (
-                    <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                      Nilai Identik
+              {/* Live Synchronized Status Badge */}
+              <div className="flex items-center justify-between text-[11px] bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/80">
+                <div className="flex items-center gap-1.5 truncate">
+                  {isAutoFetchingSensor ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin shrink-0" />
+                      <span className="text-blue-700 font-bold truncate">
+                        Mengunduh {effectiveSheetNames.join(', ')}...
+                      </span>
+                    </>
+                  ) : autoSensorLogs.length > 0 ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span className="text-emerald-800 font-bold truncate">
+                        Tersinkron: {activeSensorLogs.length.toLocaleString('id-ID')} data sensor ({autoSensorSheetNames.join(', ') || 'Log_2026_10'})
+                      </span>
+                    </>
+                  ) : useCustomSensor ? (
+                    <span className="text-purple-700 font-bold truncate">
+                      CSV Kustom: {customSensorFileName} ({customSensorLogs.length} logs)
+                    </span>
+                  ) : (
+                    <span className="text-slate-600 font-medium truncate">
+                      Dashboard Aktif ({activeSensorLogs.length} logs)
                     </span>
                   )}
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => setDeaccumulate(true)}
-                    className={`py-2 px-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      deaccumulate
-                        ? 'bg-blue-50 border-blue-300 text-blue-700 font-bold shadow-xs'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    <div className="text-[11px]">De-akumulasi Δ</div>
-                    <div className="text-[9px] text-slate-400 font-normal">Fisika ECMWF (0-1000 W/m²)</div>
-                  </button>
-                  <button
-                    onClick={() => setDeaccumulate(false)}
-                    className={`py-2 px-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      !deaccumulate
-                        ? 'bg-blue-50 border-blue-300 text-blue-700 font-bold shadow-xs'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    <div className="text-[11px]">Bagi Langsung</div>
-                    <div className="text-[9px] text-slate-400 font-normal">J/m² ÷ 3600</div>
-                  </button>
-                </div>
-              </div>
 
-              {/* Timezone Switcher */}
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Zona Waktu Komparasi:</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => handleTimeZoneChange('WIB')}
-                    className={`py-1.5 px-3 rounded-xl border font-bold transition-all cursor-pointer ${
-                      timeZone === 'WIB'
-                        ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    WIB (UTC+7)
-                  </button>
-                  <button
-                    onClick={() => handleTimeZoneChange('UTC')}
-                    className={`py-1.5 px-3 rounded-xl border font-bold transition-all cursor-pointer ${
-                      timeZone === 'UTC'
-                        ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    UTC Standar
-                  </button>
-                </div>
-                <div className="text-[10px] text-slate-400 mt-1">
-                  {timeZone === 'WIB'
-                    ? 'Puncak radiasi siang di Cilacap berada pada ~12:00 WIB'
-                    : 'Puncak radiasi siang di Cilacap berada pada ~05:00 UTC (WIB - 7 Jam)'}
-                </div>
-              </div>
-
-              {/* Daylight Only Filter Switch */}
-              <div className="flex items-center justify-between pt-1">
-                <div>
-                  <span className="font-semibold text-slate-700">Hanya Jam Penyinaran:</span>
-                  <div className="text-[10px] text-slate-500 font-medium">
-                    {daylightOnly ? 'Aktif: Hanya 06:00 - 18:00 WIB (268 Jam)' : 'Non-aktif: 24 Jam Penuh (498 Jam)'}
-                  </div>
-                </div>
-                <button
-                  onClick={() => setDaylightOnly(!daylightOnly)}
-                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
-                    daylightOnly ? 'bg-blue-600 justify-end' : 'bg-slate-300 justify-start'
-                  }`}
-                  title={daylightOnly ? "Beralih ke mode 24 jam penuh" : "Beralih ke hanya jam siang"}
-                >
-                  <span className="bg-white w-4 h-4 rounded-full shadow-md block"></span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Sensor Source Selection Bar */}
-          <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="text-slate-500">Sumber Data Sensor:</span>
-            <span className="font-bold text-slate-700">
-              {useCustomSensor ? customSensorFileName : `Dashboard Aktif (${activeSensorLogs.length} logs)`}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* CONDITIONAL RENDER: EMPTY STATE VS COMPARISON DASHBOARD */}
-      {era5Records.length === 0 ? (
-        <div className="bg-white rounded-3xl p-8 sm:p-12 border-2 border-dashed border-slate-200 shadow-xs text-center">
-          <div className="max-w-2xl mx-auto">
-            <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-3xl flex items-center justify-center mx-auto mb-4 border border-blue-100 shadow-inner">
-              <Satellite className="w-8 h-8 text-blue-600" />
-            </div>
-
-            <h3 className="text-xl font-black text-slate-800 tracking-tight mb-2">
-              Belum Ada Data Satelit ERA5 yang Dimuat
-            </h3>
-            <p className="text-sm text-slate-500 leading-relaxed mb-6">
-              Silakan unggah berkas CSV data radiasi satelit ERA5 (misalnya <span className="font-mono text-xs px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md font-semibold">ERA5Land_Radiasi_Cilacap_2026-10-01_sampai_2026-10-28.csv</span>) pada panel unggah di atas.
-              Grafik komparasi, korelasi, dan tabel evaluasi akan otomatis ditampilkan setelah berkas terbaca.
-            </p>
-
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md hover:shadow-lg transition-all cursor-pointer"
-            >
-              <UploadCloud className="w-4 h-4" />
-              Pilih Berkas CSV ERA5 Sekarang
-            </button>
-
-            {/* Feature Highlights Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8 pt-8 border-t border-slate-100 text-left">
-              <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/60">
-                <div className="flex items-center gap-2 mb-1.5 text-blue-600 font-bold text-xs">
-                  <Zap className="w-4 h-4 shrink-0" />
-                  <span>1. Konversi W/m² Otomatis</span>
-                </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Mendukung konversi Joules/m² (GEE) maupun nilai irradiansi W/m² (ERA5-Land) secara instan.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/60">
-                <div className="flex items-center gap-2 mb-1.5 text-indigo-600 font-bold text-xs">
-                  <BarChart3 className="w-4 h-4 shrink-0" />
-                  <span>2. Skala Sumbu Mandiri</span>
-                </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Daya PV (0–100 W) dan Radiasi Satelit (0–1000 W/m²) dipisahkan sumbunya agar kurva terbaca jelas.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/60">
-                <div className="flex items-center gap-2 mb-1.5 text-emerald-600 font-bold text-xs">
-                  <Sparkles className="w-4 h-4 shrink-0" />
-                  <span>3. Analisis Korelasi Pearson</span>
-                </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Menghitung koefisien korelasi linear r dan R² serta visualisasi diagram pencar (scatter plot).
-                </p>
+                {stats.count > 0 ? (
+                  <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded-md shrink-0 ml-2 border border-emerald-200">
+                    {stats.count.toLocaleString('id-ID')} Jam Cocok
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-bold text-amber-700 bg-amber-100/70 px-2 py-0.5 rounded-md shrink-0 ml-2 border border-amber-200">
+                    0 Jam Cocok
+                  </span>
+                )}
               </div>
             </div>
           </div>
         </div>
-      ) : (
-        <>
-          {/* SECTION 2: STATISTICAL CORRELATION SUMMARY CARDS */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Card 1: ERA5 vs Watt PV */}
-            <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm relative overflow-hidden">
-              <div className="flex items-center justify-between mb-3">
-                <div className="p-2 bg-blue-50 text-blue-600 rounded-2xl">
-                  <Zap className="w-5 h-5" />
-                </div>
-                <span className={`text-xs px-2.5 py-1 rounded-full font-bold border ${strengthPv.badgeBg}`}>
-                  {strengthPv.label}
-                </span>
-              </div>
-              <div className="text-xs font-semibold text-slate-500">Korelasi ERA5 vs Daya PV</div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <div className="text-2xl font-black text-slate-900 tracking-tight">
-                  r = {stats.r_pv > 0 ? `+${stats.r_pv}` : stats.r_pv}
-                </div>
-              </div>
-              <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                <span>R² (Determinasi):</span>
-                <span className="font-mono font-bold text-blue-700">{(stats.r2_pv * 100).toFixed(1)}%</span>
-              </div>
-              <div className="text-[10px] text-slate-400 mt-1 leading-tight">
-                Variasi daya PV dijelaskan oleh radiasi satelit.
-              </div>
-            </div>
 
-            {/* Card 2: ERA5 vs Watt BAT */}
-            <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm relative overflow-hidden">
-              <div className="flex items-center justify-between mb-3">
-                <div className="p-2 bg-emerald-50 text-emerald-600 rounded-2xl">
-                  <Battery className="w-5 h-5" />
-                </div>
-                <span className={`text-xs px-2.5 py-1 rounded-full font-bold border ${strengthBat.badgeBg}`}>
-                  {strengthBat.label}
-                </span>
+        {/* CONDITIONAL RENDER: EMPTY STATE VS COMPARISON VIEW */}
+        {era5Records.length === 0 ? (
+          <div className="bg-white rounded-3xl p-8 sm:p-12 border-2 border-dashed border-slate-200 shadow-xs text-center">
+            <div className="max-w-2xl mx-auto">
+              <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-3xl flex items-center justify-center mx-auto mb-4 border border-blue-100 shadow-inner">
+                <Satellite className="w-8 h-8 text-blue-600" />
               </div>
-              <div className="text-xs font-semibold text-slate-500">Korelasi ERA5 vs Baterai</div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <div className="text-2xl font-black text-slate-900 tracking-tight">
-                  r = {stats.r_bat > 0 ? `+${stats.r_bat}` : stats.r_bat}
-                </div>
-              </div>
-              <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                <span>R² (Determinasi):</span>
-                <span className="font-mono font-bold text-emerald-700">{(stats.r2_bat * 100).toFixed(1)}%</span>
-              </div>
-              <div className="text-[10px] text-slate-400 mt-1 leading-tight">
-                Kesesuaian fluks satelit dengan pengisian baterai.
-              </div>
-            </div>
 
-            {/* Card 3: ERA5 vs Sensor Lux */}
-            <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm relative overflow-hidden">
-              <div className="flex items-center justify-between mb-3">
-                <div className="p-2 bg-purple-50 text-purple-600 rounded-2xl">
-                  <Sun className="w-5 h-5" />
-                </div>
-                <span className={`text-xs px-2.5 py-1 rounded-full font-bold border ${strengthLux.badgeBg}`}>
-                  {strengthLux.label}
-                </span>
-              </div>
-              <div className="text-xs font-semibold text-slate-500">Korelasi ERA5 vs Sensor Lux</div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <div className="text-2xl font-black text-slate-900 tracking-tight">
-                  r = {stats.r_lux > 0 ? `+${stats.r_lux}` : stats.r_lux}
-                </div>
-              </div>
-              <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                <span>R² (Determinasi):</span>
-                <span className="font-mono font-bold text-purple-700">{(stats.r2_lux * 100).toFixed(1)}%</span>
-              </div>
-              <div className="text-[10px] text-slate-400 mt-1 leading-tight">
-                Kesesuaian radiasi satelit dengan sensor fotometrik.
-              </div>
-            </div>
+              <h3 className="text-xl font-black text-slate-800 tracking-tight mb-2">
+                Belum Ada Data Satelit ERA5 yang Dimuat
+              </h3>
+              <p className="text-sm text-slate-500 leading-relaxed mb-6">
+                Silakan unggah berkas CSV data radiasi satelit ERA5 pada panel unggah di atas.
+                Stempel waktu dan parameter energi akan otomatis diselaraskan secara presisi.
+              </p>
 
-            {/* Card 4: Summary Overview */}
-            <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm relative overflow-hidden flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-slate-700">Puncak & Data Cocok</span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full font-extrabold bg-blue-100 text-blue-700">
-                    {stats.count} Jam Cocok ({daylightOnly ? 'Siang 06-18' : '24 Jam Penuh'})
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md hover:shadow-lg transition-all cursor-pointer"
+              >
+                <UploadCloud className="w-4 h-4" />
+                Pilih Berkas CSV ERA5 Sekarang
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* SYNCHRONIZATION BANNER */}
+            {autoSensorLogs.length > 0 && stats.count > 0 && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50/90 border border-emerald-200/90 text-emerald-950 text-xs flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    <strong>Data Tersinkronisasi Otomatis:</strong> Data sensor darat Google Sheets{' '}
+                    <strong className="font-mono text-emerald-950 bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                      {autoSensorSheetNames.join(', ')}
+                    </strong>{' '}
+                    ({activeSensorLogs.length.toLocaleString('id-ID')} logs) otomatis dipasangkan dengan berkas ERA5.
                   </span>
                 </div>
-                <div className="space-y-1.5 text-xs mt-2">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Puncak ERA5:</span>
-                    <span className="font-mono font-bold text-orange-600">{stats.peak_era5.toFixed(1)} W/m²</span>
+                <span className="text-[11px] font-extrabold text-emerald-700 bg-white px-2.5 py-1 rounded-full border border-emerald-200">
+                  {stats.count.toLocaleString('id-ID')} Jam Selaras ({daylightOnly ? 'Siang 06-18' : '24 Jam Penuh'})
+                </span>
+              </div>
+            )}
+
+            {/* SECTION 2: STATISTICAL METRIC CARDS */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+              {/* Card 1: ERA5 vs Daya PV */}
+              <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group hover:shadow-md transition-all">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="p-2.5 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100">
+                    <Zap className="w-5 h-5 text-blue-600" />
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {panelScale === 4 && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-200">
+                        1 m² (×4)
+                      </span>
+                    )}
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${strengthPv.badgeBg}`}>
+                      {strengthPv.label}
+                    </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Puncak Daya PV:</span>
-                    <span className="font-mono font-bold text-blue-600">{stats.peak_pv.toFixed(1)} W</span>
+                </div>
+                <div className="text-xs text-slate-500 font-medium">
+                  Korelasi ERA5 vs Daya PV {panelScale === 4 ? '(1 m² eq)' : '(50 Wp)'}
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-1">
+                  r = {stats.r_pv}
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
+                  <span>R² (Determinasi):</span>
+                  <strong className="text-slate-700 font-mono">{stats.r2_pv}%</strong>
+                </div>
+              </div>
+
+              {/* Card 2: ERA5 vs Daya Baterai */}
+              <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group hover:shadow-md transition-all">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="p-2.5 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100">
+                    <Battery className="w-5 h-5 text-emerald-600" />
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${strengthBat.badgeBg}`}>
+                    {strengthBat.label}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-500 font-medium">Korelasi ERA5 vs Baterai</div>
+                <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-1">
+                  r = {stats.r_bat}
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
+                  <span>R² (Determinasi):</span>
+                  <strong className="text-slate-700 font-mono">{stats.r2_bat}%</strong>
+                </div>
+              </div>
+
+              {/* Card 3: ERA5 vs Dummy Load */}
+              <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group hover:shadow-md transition-all">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="p-2.5 rounded-2xl bg-rose-50 text-rose-600 border border-rose-100">
+                    <Flame className="w-5 h-5 text-rose-600" />
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${strengthDump.badgeBg}`}>
+                    {strengthDump.label}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-500 font-medium">Korelasi ERA5 vs Dummy Load</div>
+                <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-1">
+                  r = {stats.r_dump}
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
+                  <span>R² (Determinasi):</span>
+                  <strong className="text-slate-700 font-mono">{stats.r2_dump}%</strong>
+                </div>
+              </div>
+
+              {/* Card 4: ERA5 vs Sensor Lux */}
+              <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group hover:shadow-md transition-all">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="p-2.5 rounded-2xl bg-purple-50 text-purple-600 border border-purple-100">
+                    <Sun className="w-5 h-5 text-purple-600" />
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${strengthLux.badgeBg}`}>
+                    {strengthLux.label}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-500 font-medium">Korelasi ERA5 vs Sensor Lux</div>
+                <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-1">
+                  r = {stats.r_lux}
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
+                  <span>R² (Determinasi):</span>
+                  <strong className="text-slate-700 font-mono">{stats.r2_lux}%</strong>
+                </div>
+              </div>
+
+              {/* Card 5: Puncak & Titik Cocok */}
+              <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group hover:shadow-md transition-all">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-slate-700">Puncak & Titik Cocok</span>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 text-blue-800">
+                    {stats.count.toLocaleString('id-ID')} Jam
+                  </span>
+                </div>
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Puncak ERA5:</span>
+                    <strong className="font-mono text-orange-600">{stats.peak_era5.toFixed(1)} W/m²</strong>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Puncak Lux:</span>
-                    <span className="font-mono font-bold text-purple-600">{stats.peak_lux.toLocaleString()} lx</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Puncak Daya PV:</span>
+                    <strong className="font-mono text-blue-700">
+                      {stats.peak_pv.toFixed(1)} W {panelScale === 4 ? '(1 m² eq)' : ''}
+                    </strong>
+                  </div>
+                  {stats.mean_efficiency > 0 && (
+                    <div className="flex items-center justify-between text-emerald-700">
+                      <span className="text-slate-400">Rerata Efisiensi (η):</span>
+                      <strong className="font-mono text-emerald-700">{stats.mean_efficiency}%</strong>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Puncak Dummy Load:</span>
+                    <strong className="font-mono text-rose-600">{stats.peak_dump}% PWM</strong>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Puncak Lux:</span>
+                    <strong className="font-mono text-purple-700">{stats.peak_lux.toLocaleString('id-ID')} lx</strong>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100">
+                    <span>Rerata Radiasi:</span>
+                    <strong className="font-mono text-slate-600">{stats.mean_era5.toFixed(1)} W/m²</strong>
                   </div>
                 </div>
               </div>
-              <div className="text-[10px] text-slate-400 border-t border-slate-100 pt-2 mt-2">
-                Rata-rata Radiasi ({daylightOnly ? 'Siang' : '24 Jam'}): <strong>{stats.mean_era5.toFixed(1)} W/m²</strong>
+            </div>
+
+            {/* SECTION 3: VIEW TAB SWITCHER & PERIOD FILTERS (HARIAN, MINGGUAN, BULANAN) */}
+            <div className="bg-white rounded-3xl p-3 sm:p-4 border border-slate-200/80 shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+              {/* VIEW MODE TABS: KURVA, SCATTER, TABEL */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 xl:pb-0">
+                <button
+                  onClick={() => setViewTab('chart')}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${viewTab === 'chart'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  <span>Kurva Waktu Komparasi</span>
+                </button>
+
+                <button
+                  onClick={() => setViewTab('scatter')}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${viewTab === 'scatter'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                >
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>Diagram Pencar (Scatter)</span>
+                </button>
+
+                <button
+                  onClick={() => setViewTab('table')}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${viewTab === 'table'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                >
+                  <TableIcon className="w-3.5 h-3.5" />
+                  <span>Tabel Evaluasi</span>
+                </button>
+              </div>
+
+              {/* PERIOD FILTER CONTROLS: HARIAN, MINGGUAN, BULANAN & PANEL SCALE */}
+              <div className="flex flex-wrap items-center gap-2.5 pt-2 xl:pt-0 border-t xl:border-t-0 border-slate-100">
+                {/* Quick Panel Scale Toggle (0.25 m² vs 1 m² / ×4) */}
+                <div className="flex bg-slate-100 p-1 rounded-2xl border border-slate-200 text-xs font-semibold text-slate-600 shrink-0">
+                  <button
+                    onClick={() => setPanelScale(1)}
+                    className={`px-2.5 py-1.5 rounded-xl transition-all cursor-pointer ${panelScale === 1
+                      ? 'bg-white text-blue-700 shadow-xs font-extrabold'
+                      : 'hover:text-slate-900'
+                      }`}
+                    title="Panel Asli 50 Wp (Luas 0.25 m²)"
+                  >
+                    <span>50 Wp (0.25 m²)</span>
+                  </button>
+                  <button
+                    onClick={() => setPanelScale(4)}
+                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl transition-all cursor-pointer ${panelScale === 4
+                      ? 'bg-blue-600 text-white shadow-xs font-extrabold'
+                      : 'hover:text-slate-900'
+                      }`}
+                    title="Ekivalen 1 m²: Data Daya PV dikali 4 (Setara skala W/m²)"
+                  >
+                    <Maximize2 className="w-3 h-3" />
+                    <span>1 m² (×4)</span>
+                  </button>
+                </div>
+
+                {/* Period Mode Selector Tabs */}
+                <div className="flex bg-slate-100 p-1 rounded-2xl border border-slate-200 text-xs font-semibold text-slate-600 shrink-0">
+                  <button
+                    onClick={() => setPeriod('harian')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${period === 'harian'
+                      ? 'bg-white text-blue-600 shadow-xs font-extrabold'
+                      : 'hover:text-slate-900'
+                      }`}
+                    title="Filter per hari dengan detail interval 1 jam"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Harian</span>
+                  </button>
+
+                  <button
+                    onClick={() => setPeriod('mingguan')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${period === 'mingguan'
+                      ? 'bg-teal-600 text-white shadow-xs font-extrabold'
+                      : 'hover:text-slate-900'
+                      }`}
+                    title="Filter per minggu (rentang 7 hari)"
+                  >
+                    <CalendarDays className="w-3.5 h-3.5" />
+                    <span>Mingguan</span>
+                  </button>
+
+                  <button
+                    onClick={() => setPeriod('bulanan')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${period === 'bulanan'
+                      ? 'bg-purple-600 text-white shadow-xs font-extrabold'
+                      : 'hover:text-slate-900'
+                      }`}
+                    title="Filter per bulan penuh"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Bulanan</span>
+                  </button>
+
+                  <button
+                    onClick={() => setPeriod('semua')}
+                    className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${period === 'semua'
+                      ? 'bg-slate-800 text-white shadow-xs font-extrabold'
+                      : 'hover:text-slate-900'
+                      }`}
+                    title="Tampilkan seluruh data tanpa batasan tanggal"
+                  >
+                    <span>Semua</span>
+                  </button>
+                </div>
+
+                {/* Period Date Navigator (< and > with Dropdown) */}
+                {period === 'harian' && availableDates.length > 0 && (
+                  <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-2xl p-0.5 shrink-0">
+                    <button
+                      onClick={handlePrevDay}
+                      disabled={!canPrevDay}
+                      className="p-1.5 rounded-xl hover:bg-white text-slate-600 disabled:opacity-30 disabled:hover:bg-transparent transition-all cursor-pointer"
+                      title="Hari sebelumnya"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+
+                    <select
+                      value={selectedDay}
+                      onChange={(e) => setSelectedDay(e.target.value)}
+                      className="text-xs font-bold bg-transparent text-slate-800 px-2 py-1 focus:outline-none cursor-pointer"
+                    >
+                      {availableDates.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      onClick={handleNextDay}
+                      disabled={!canNextDay}
+                      className="p-1.5 rounded-xl hover:bg-white text-slate-600 disabled:opacity-30 disabled:hover:bg-transparent transition-all cursor-pointer"
+                      title="Hari berikutnya"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                {period === 'mingguan' && availableWeeks.length > 0 && (
+                  <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-2xl p-0.5 shrink-0">
+                    <button
+                      onClick={handlePrevWeek}
+                      disabled={!canPrevWeek}
+                      className="p-1.5 rounded-xl hover:bg-white text-slate-600 disabled:opacity-30 disabled:hover:bg-transparent transition-all cursor-pointer"
+                      title="Minggu sebelumnya"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+
+                    <select
+                      value={selectedWeekId}
+                      onChange={(e) => setSelectedWeekId(e.target.value)}
+                      className="text-xs font-bold bg-transparent text-teal-800 px-2 py-1 focus:outline-none cursor-pointer max-w-[200px] truncate"
+                    >
+                      {availableWeeks.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.shortLabel}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      onClick={handleNextWeek}
+                      disabled={!canNextWeek}
+                      className="p-1.5 rounded-xl hover:bg-white text-slate-600 disabled:opacity-30 disabled:hover:bg-transparent transition-all cursor-pointer"
+                      title="Minggu berikutnya"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                {period === 'bulanan' && availableMonths.length > 0 && (
+                  <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-2xl p-0.5 shrink-0">
+                    <button
+                      onClick={handlePrevMonth}
+                      disabled={!canPrevMonth}
+                      className="p-1.5 rounded-xl hover:bg-white text-slate-600 disabled:opacity-30 disabled:hover:bg-transparent transition-all cursor-pointer"
+                      title="Bulan sebelumnya"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+
+                    <select
+                      value={selectedMonthId}
+                      onChange={(e) => setSelectedMonthId(e.target.value)}
+                      className="text-xs font-bold bg-transparent text-purple-800 px-2 py-1 focus:outline-none cursor-pointer"
+                    >
+                      {availableMonths.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.shortLabel}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      onClick={handleNextMonth}
+                      disabled={!canNextMonth}
+                      className="p-1.5 rounded-xl hover:bg-white text-slate-600 disabled:opacity-30 disabled:hover:bg-transparent transition-all cursor-pointer"
+                      title="Bulan berikutnya"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
-          </div>
 
-          {/* SECTION 3: VISUAL COMPARISON CHARTS & SCATTER PLOTS */}
-          <div>
-            {/* Navigation Tabs between Line Chart and Scatter Plots */}
-            <div className="flex items-center gap-2 mb-3 bg-slate-200/70 p-1.5 rounded-2xl max-w-md">
-              <button
-                onClick={() => setChartViewTab('multi-axis')}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
-                  viewTab === 'multi-axis' || viewTab === 'normalized'
-                    ? 'bg-white text-blue-600 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <BarChart3 className="w-3.5 h-3.5" />
-                <span>Kurva Waktu Per Jam</span>
-              </button>
-              <button
-                onClick={() => setChartViewTab('scatter')}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
-                  viewTab === 'scatter'
-                    ? 'bg-white text-blue-600 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Diagram Pencar (Scatter)</span>
-              </button>
-            </div>
-
-            {viewTab === 'scatter' ? (
-              <Era5CorrelationScatterCharts alignedData={alignedData} stats={stats} />
-            ) : (
+            {/* ACTIVE VIEW TAB CONTENT */}
+            {viewTab === 'chart' && (
               <Era5ComparisonChart
                 alignedData={alignedData}
                 timeZone={timeZone}
-                viewMode={viewTab}
-                onViewModeChange={setChartViewTab}
+                panelScale={panelScale}
+                periodLabel={periodLabel}
               />
             )}
-          </div>
 
-          {/* SECTION 4: METEOROLOGICAL INSIGHT & BMKG SCIENTIFIC INTERPRETATION */}
-          <div className="bg-gradient-to-br from-slate-50 to-blue-50/50 rounded-3xl p-6 border border-slate-200/80 shadow-2xs">
-            <div className="flex items-start gap-3">
-              <div className="p-2.5 bg-blue-600 text-white rounded-2xl shadow-sm shrink-0 mt-0.5">
-                <Compass className="w-5 h-5" />
-              </div>
-              <div className="space-y-2 text-xs text-slate-700 leading-relaxed">
-                <h4 className="text-sm font-bold text-slate-900">
-                  Analisis Meteorologi & Verifikasi Satelit ERA5 (Cilacap)
-                </h4>
-                <p>
-                  Berdasarkan hasil penyelarasan data per jam ({stats.count} interval observasi yang tervalidasi):
-                </p>
-                <ul className="list-disc list-inside space-y-1 text-slate-600">
-                  <li>
-                    <strong>Daya Panel Surya (P_PV):</strong> Menunjukkan korelasi linear{' '}
-                    <span className="font-bold text-blue-700">{strengthPv.label.toLowerCase()} (r = {stats.r_pv})</span>{' '}
-                    dengan radiasi satelit ERA5. Nilai R² = {(stats.r2_pv * 100).toFixed(1)}% membuktikan bahwa fluktuasi produksi energi harian panel surya sangat konsisten dengan estimasi model reanalisis atmosfer ECMWF.
-                  </li>
-                  <li>
-                    <strong>Sensor Intensitas Cahaya (Lux):</strong> Memiliki korelasi{' '}
-                    <span className="font-bold text-purple-700">{strengthLux.label.toLowerCase()} (r = {stats.r_lux})</span>{' '}
-                    terhadap radiasi ERA5, mengonfirmasi respon linear sensor fotodioda darat terhadap intensitas radiasi matahari global yang mencapai permukaan tanah di wilayah Cilacap.
-                  </li>
-                  <li>
-                    <strong>Daya Baterai (P_BAT):</strong> Mengikuti tren radiasi satelit dengan r = {stats.r_bat}, menunjukkan sistem SCC (*Solar Charge Controller*) mengalirkan daya sebanding dengan ketersediaan sinar matahari hingga baterai mencapai fase *float/absorb*.
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
+            {viewTab === 'scatter' && (
+              <Era5CorrelationScatterCharts alignedData={alignedData} stats={stats} />
+            )}
 
-          {/* SECTION 5: HOURLY COMPARISON TABLE & EXPORT */}
-          <Era5ComparisonTable
-            alignedData={alignedData}
-            timeZone={timeZone}
-            selectedDate={selectedDate}
-            onDateChange={setSelectedDate}
-            availableDates={availableDates}
-          />
-        </>
-      )}
-    </div>
-  );
-}
+            {viewTab === 'table' && (
+              <Era5ComparisonTable
+                alignedData={alignedData}
+                timeZone={timeZone}
+                selectedDate={selectedDay || 'ALL'}
+                onDateChange={setSelectedDay}
+                availableDates={availableDates}
+              />
+            )}
+          </>
+        )}
+      </div>
+    );
+  }

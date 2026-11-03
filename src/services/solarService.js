@@ -147,14 +147,16 @@ export async function fetchSolarLogs(selectedSheet = 'AUTO') {
   const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
   const currentLogSheet = `Log_${yyyy}_${mm}`;
 
+  const isSpecificSheet = selectedSheet && selectedSheet !== 'AUTO';
   let sheetCandidates = [];
-  if (selectedSheet && selectedSheet !== 'AUTO') {
+  if (isSpecificSheet) {
     sheetCandidates = [selectedSheet];
   } else {
     sheetCandidates = [
       currentLogSheet,
-      'Log_2026_09',
+      'Log_2026_11',
       'Log_2026_10',
+      'Log_2026_09',
       'dummy_solar_data',
       'Sheet1'
     ];
@@ -162,12 +164,24 @@ export async function fetchSolarLogs(selectedSheet = 'AUTO') {
 
   for (const spreadsheetId of SPREADSHEET_IDS) {
     for (const sheetName of sheetCandidates) {
-      const urls = [
-        `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}`,
-        `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv&sheet=${encodeURIComponent(sheetName)}`,
-        `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv`,
-        `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv`
-      ];
+      // Determine expected YYYY-MM if sheetName is in Log_YYYY_MM format
+      const sheetMatch = sheetName.match(/^Log_(\d{4})_(\d{2})$/i);
+      const expectedYearMonth = sheetMatch ? `${sheetMatch[1]}-${sheetMatch[2]}` : null;
+
+      // When requesting a specific sheet, ONLY query with &sheet= parameter.
+      // Do NOT query root URLs without sheet parameter, because Google Sheets
+      // will return the first tab (default) instead of the requested tab!
+      const urls = isSpecificSheet
+        ? [
+          `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}`,
+          `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&tq=${encodeURIComponent('select *')}&sheet=${encodeURIComponent(sheetName)}`
+        ]
+        : [
+          `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}`,
+          `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv&sheet=${encodeURIComponent(sheetName)}`,
+          `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv`,
+          `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv`
+        ];
 
       for (const url of urls) {
         try {
@@ -189,6 +203,16 @@ export async function fetchSolarLogs(selectedSheet = 'AUTO') {
           if (parsed.data && parsed.data.length > 0) {
             const logs = parseAndCleanRows(parsed.data);
             if (logs.length > 0) {
+              // Strict validation: if asking for Log_YYYY_MM, verify that returned data actually contains expectedYearMonth
+              if (expectedYearMonth) {
+                const hasMatchingDates = logs.some((l) => (l.wibDateStr || l.timestamp || '').includes(expectedYearMonth));
+                if (!hasMatchingDates) {
+                  // Google Sheets silently returned a different tab; reject this response
+                  console.warn(`Sheet response for ${sheetName} did not match expected month ${expectedYearMonth}. Skipping false fallback.`);
+                  continue;
+                }
+              }
+
               return {
                 logs,
                 activeSheetName: sheetName,
@@ -211,6 +235,58 @@ export async function fetchSolarLogs(selectedSheet = 'AUTO') {
     activeSheetName: selectedSheet === 'AUTO' ? currentLogSheet : selectedSheet,
     isFallback: true,
     errorMessage: lastError?.message || "Google Sheets access restricted or empty.",
+  };
+}
+
+// In-memory cache for sheet fetch results to avoid re-fetching identical sheets
+const sheetLogsCache = new Map();
+
+/**
+ * Fetch solar logs for one or multiple sheet names (e.g. ['Log_2026_10']).
+ * Automatically combines records and sorts them chronologically.
+ */
+export async function fetchSolarLogsForSheets(sheetNames = [], forceRefresh = false) {
+  if (!sheetNames || sheetNames.length === 0) return { logs: [], sheets: [] };
+
+  const results = await Promise.all(
+    sheetNames.map(async (sheetName) => {
+      if (!forceRefresh && sheetLogsCache.has(sheetName)) {
+        return sheetLogsCache.get(sheetName);
+      }
+      const res = await fetchSolarLogs(sheetName);
+      if (res && res.logs && res.logs.length > 0 && !res.isFallback) {
+        sheetLogsCache.set(sheetName, res);
+      }
+      return res;
+    })
+  );
+
+  const combinedMap = new Map();
+  const successfulSheets = [];
+
+  results.forEach((res) => {
+    if (res && res.logs && Array.isArray(res.logs) && !res.isFallback) {
+      if (res.activeSheetName && !successfulSheets.includes(res.activeSheetName)) {
+        successfulSheets.push(res.activeSheetName);
+      }
+      res.logs.forEach((item) => {
+        const key = item.timestamp || (item.dateObj ? item.dateObj.toISOString() : '');
+        if (key && !combinedMap.has(key)) {
+          combinedMap.set(key, item);
+        }
+      });
+    }
+  });
+
+  const combinedLogs = Array.from(combinedMap.values()).sort((a, b) => {
+    const timeA = a.dateObj ? a.dateObj.getTime() : 0;
+    const timeB = b.dateObj ? b.dateObj.getTime() : 0;
+    return timeA - timeB;
+  });
+
+  return {
+    logs: combinedLogs,
+    sheets: successfulSheets,
   };
 }
 
@@ -300,7 +376,7 @@ function parseAndCleanRows(rawRows) {
     const v_pv = parseFloat(cleanRow.v_pv || 0);
     const i_pv = parseFloat(cleanRow.i_pv || 0);
     const p_pv = parseFloat(cleanRow.p_pv || (v_pv * i_pv));
-    
+
     // Support WH_DAILY (ESP32 format) or wh_pv_daily
     const wh_pv_daily = parseFloat(cleanRow.wh_daily ?? cleanRow.wh_pv_daily ?? 0);
 
@@ -311,7 +387,7 @@ function parseAndCleanRows(rawRows) {
     const pv_normalized = parseFloat(cleanRow.pv_normalized ?? cleanRow['pv normalized'] ?? cleanRow.pv_norm ?? cleanRow.scc_eff ?? 0);
     const scc_eff = pv_normalized;
     const uptime_sec = parseInt(cleanRow.uptime_sec || 0, 10);
-    
+
     // Fallback for esp_temp when cell in Google Sheets is empty string ""
     let rawTemp = cleanRow.esp_temp ?? cleanRow.temp ?? cleanRow.temperature;
     let parsedTemp = parseFloat(rawTemp);
@@ -341,7 +417,7 @@ function parseAndCleanRows(rawRows) {
       : (matchLoadPwm ? parseInt(matchLoadPwm[1], 10) : (String(rawLoad || '').toUpperCase().includes('ON') ? 100 : 0));
 
     const sd_status = String(cleanRow.sd_status || 'OK').toUpperCase();
-    
+
     // Support LUX (ESP32 format) or lux_val
     let luxRaw = cleanRow.lux ?? cleanRow.lux_val ?? cleanRow.cahaya ?? cleanRow.lux_sensor;
     if (luxRaw === undefined || luxRaw === null || luxRaw === '') {
@@ -415,7 +491,7 @@ export function generateMockLogs() {
 
   for (let i = 0; i <= totalSteps; i++) {
     const timestampUtc = new Date(startTime.getTime() + i * stepMinutes * 60 * 1000);
-    
+
     // Check hour in WIB timezone
     const wibFormatted = formatToWIB(timestampUtc);
     const hourWib = parseInt(wibFormatted.substring(11, 13), 10);

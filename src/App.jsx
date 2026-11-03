@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { RefreshCw, CheckCircle2, AlertTriangle, BellRing, Layers, LayoutDashboard, Database, Satellite } from 'lucide-react';
+import { RefreshCw, CheckCircle2, AlertTriangle, BellRing, Layers, LayoutDashboard, Database, Satellite, Sun } from 'lucide-react';
 import { fetchSolarLogs, calculateDiagnostics, getAvailableSheetOptions, getAvailableDates, getLatestDate } from './services/solarService';
 import logoImg from './assets/logo.png';
 import RealTimeClock from './components/RealTimeClock';
@@ -14,10 +14,11 @@ import LuxComparisonChart from './components/LuxComparisonChart';
 import PanelEstimationChart from './components/PanelEstimationChart';
 import DataTable from './components/DataTable';
 import Era5ComparisonPage from './components/Era5ComparisonPage';
+import AwsComparisonPage from './components/AwsComparisonPage';
 import ErrorBoundary from './components/ErrorBoundary';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' (Page 1), 'data' (Page 2), or 'era5' (Page 3)
+  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' (Page 1), 'data' (Page 2), 'era5' (Page 3), or 'aws' (Page 4)
   const [logs, setLogs] = useState([]);
   const [activeSheet, setActiveSheet] = useState('AUTO');
   const [selectedSheet, setSelectedSheet] = useState('AUTO');
@@ -164,13 +165,16 @@ export default function App() {
         </div>
       </header>
 
-      {/* PAGE NAVIGATION TABS BAR (PAGE 1: DASHBOARD, PAGE 2: DATA ENERGI, PAGE 3: KOMPARASI ERA5) */}
-      <nav className="flex items-center gap-2 my-6 bg-slate-200/60 p-1.5 rounded-2xl max-w-xl shadow-inner border border-slate-200/80">
+      {/* PAGE NAVIGATION TABS BAR */}
+      <nav className="flex items-center gap-1.5 my-6 bg-slate-200/60 p-1.5 rounded-2xl max-w-2xl shadow-inner border border-slate-200/80 overflow-x-auto">
         <button
-          onClick={() => setActiveTab('dashboard')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 ${activeTab === 'dashboard'
-              ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            onClick={() => {
+            setActiveTab('dashboard');
+            setSelectedSheet('AUTO');
+          }}
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap ${activeTab === 'dashboard'
+            ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
             }`}
         >
           <LayoutDashboard className={`w-4 h-4 ${activeTab === 'dashboard' ? 'text-blue-600' : 'text-slate-400'}`} />
@@ -179,9 +183,9 @@ export default function App() {
 
         <button
           onClick={() => setActiveTab('data')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 ${activeTab === 'data'
-              ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap ${activeTab === 'data'
+            ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
             }`}
         >
           <Database className={`w-4 h-4 ${activeTab === 'data' ? 'text-blue-600' : 'text-slate-400'}`} />
@@ -193,16 +197,24 @@ export default function App() {
 
         <button
           onClick={() => setActiveTab('era5')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 ${activeTab === 'era5'
-              ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap ${activeTab === 'era5'
+            ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
             }`}
         >
           <Satellite className={`w-4 h-4 ${activeTab === 'era5' ? 'text-blue-600' : 'text-slate-400'}`} />
           <span>Komparasi ERA5</span>
-          <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-extrabold ${activeTab === 'era5' ? 'bg-orange-100 text-orange-700' : 'bg-slate-300/80 text-slate-700'}`}>
-            Satelit
-          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('aws')}
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap ${activeTab === 'aws'
+            ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            }`}
+        >
+          <Sun className={`w-4 h-4 ${activeTab === 'aws' ? 'text-amber-500' : 'text-slate-400'}`} />
+          <span>Komparasi AWS</span>
         </button>
       </nav>
 
@@ -285,13 +297,24 @@ export default function App() {
             setDateTo={setDateTo}
           />
         </main>
-      ) : (
+      ) : activeTab === 'era5' ? (
         /* PAGE 3: KOMPARASI ERA5 SATELLITE VIEW */
         <main>
           <ErrorBoundary>
             <Era5ComparisonPage
               logs={logs}
               selectedGlobalDate={selectedDailyDate}
+              activeSheet={activeSheet}
+            />
+          </ErrorBoundary>
+        </main>
+      ) : (
+        /* PAGE 4: KOMPARASI AWS PYRANOMETER VIEW */
+        <main>
+          <ErrorBoundary>
+            <AwsComparisonPage
+              logs={logs}
+              activeSheet={activeSheet}
             />
           </ErrorBoundary>
         </main>

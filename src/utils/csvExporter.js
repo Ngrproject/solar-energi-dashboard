@@ -222,6 +222,7 @@ export function exportEra5ComparisonToCsv(alignedData, timeZoneMode = 'WIB') {
     'RADIASI_ERA5_RAW (J/m2)',
     'WATT_PV_MEAN (W)',
     'WATT_BAT_MEAN (W)',
+    'DUMP_LOAD_PWM (%)',
     'LUX_MEAN (lx)',
     'V_PV_MEAN (V)',
     'V_BAT_MEAN (V)',
@@ -231,6 +232,7 @@ export function exportEra5ComparisonToCsv(alignedData, timeZoneMode = 'WIB') {
     'NORM_ERA5 (%)',
     'NORM_PV (%)',
     'NORM_BAT (%)',
+    'NORM_DUMP (%)',
     'NORM_LUX (%)'
   ];
 
@@ -243,6 +245,7 @@ export function exportEra5ComparisonToCsv(alignedData, timeZoneMode = 'WIB') {
       row.era5_j_m2,
       row.watt_pv,
       row.watt_bat,
+      row.dump_pwm ?? 0,
       row.lux,
       row.v_pv ?? '',
       row.v_bat ?? '',
@@ -252,6 +255,7 @@ export function exportEra5ComparisonToCsv(alignedData, timeZoneMode = 'WIB') {
       row.norm_era5 ?? '',
       row.norm_pv ?? '',
       row.norm_bat ?? '',
+      row.norm_dump ?? (row.dump_pwm ?? 0),
       row.norm_lux ?? ''
     ];
     csvRows.push(values.join(','));
@@ -286,6 +290,7 @@ export function exportEra5ComparisonToXlsx(alignedData, timeZoneMode = 'WIB') {
     'Radiasi ERA5 Raw (J/m²)': row.era5_j_m2,
     'Daya PV Rata-rata (Watt)': row.watt_pv,
     'Daya Baterai Rata-rata (Watt)': row.watt_bat,
+    'Dummy Load (%)': row.dump_pwm ?? 0,
     'Sensor Lux Rata-rata (lx)': row.lux,
     'Tegangan PV (V)': row.v_pv ?? '',
     'Tegangan Baterai (V)': row.v_bat ?? '',

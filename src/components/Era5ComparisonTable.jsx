@@ -36,6 +36,7 @@ export default function Era5ComparisonTable({
         String(item.era5_w_m2).includes(term) ||
         String(item.watt_pv).includes(term) ||
         String(item.watt_bat).includes(term) ||
+        String(item.dump_pwm || 0).includes(term) ||
         String(item.lux).includes(term);
 
       return matchSearch;
@@ -147,12 +148,12 @@ export default function Era5ComparisonTable({
             <tr className="border-b border-slate-200 bg-slate-50/60 text-slate-600 font-bold">
               <th className="py-3 px-3.5">Waktu ({timeZone})</th>
               <th className="py-3 px-3.5 text-orange-600">Radiasi ERA5 (W/m²)</th>
-              <th className="py-3 px-3.5 text-slate-500">Raw ERA5 (J/m²)</th>
               <th className="py-3 px-3.5 text-blue-600">Daya PV (Watt)</th>
               <th className="py-3 px-3.5 text-emerald-600">Daya Baterai (Watt)</th>
+              <th className="py-3 px-3.5 text-rose-600">Dummy Load (%)</th>
               <th className="py-3 px-3.5 text-purple-600">Sensor Lux (lx)</th>
-              <th className="py-3 px-3.5 text-slate-500">Rasio PV / ERA5</th>
-              <th className="py-3 px-3.5 text-slate-500">Sampel Sensor</th>
+              <th className="py-3 px-3.5 text-emerald-700">Efisiensi (η)</th>
+              <th className="py-3 px-3.5 text-slate-500">Sampel</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -164,7 +165,7 @@ export default function Era5ComparisonTable({
               </tr>
             ) : (
               paginatedData.map((row, idx) => {
-                const ratio = row.era5_w_m2 > 0 ? (row.watt_pv / row.era5_w_m2).toFixed(3) : '-';
+                const effText = row.efficiency_pct !== null && row.efficiency_pct !== undefined ? `${row.efficiency_pct}%` : '-';
                 return (
                   <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-2.5 px-3.5 font-mono font-medium text-slate-800">
@@ -173,20 +174,20 @@ export default function Era5ComparisonTable({
                     <td className="py-2.5 px-3.5 font-mono font-bold text-orange-600">
                       {row.era5_w_m2.toFixed(1)}
                     </td>
-                    <td className="py-2.5 px-3.5 font-mono text-slate-500 text-[11px]">
-                      {(row.era5_j_m2 / 1000000).toFixed(2)} MJ
-                    </td>
                     <td className="py-2.5 px-3.5 font-mono font-bold text-blue-600">
                       {row.watt_pv.toFixed(2)}
                     </td>
                     <td className="py-2.5 px-3.5 font-mono font-bold text-emerald-600">
                       {row.watt_bat.toFixed(2)}
                     </td>
+                    <td className="py-2.5 px-3.5 font-mono font-bold text-rose-600">
+                      {row.dump_pwm !== undefined && row.dump_pwm !== null ? `${row.dump_pwm}%` : '0%'}
+                    </td>
                     <td className="py-2.5 px-3.5 font-mono text-purple-700">
                       {row.lux.toLocaleString()}
                     </td>
-                    <td className="py-2.5 px-3.5 font-mono text-slate-600 text-[11px]">
-                      {ratio !== '-' ? `${ratio} W/(W/m²)` : '-'}
+                    <td className="py-2.5 px-3.5 font-mono text-emerald-700 font-semibold">
+                      {effText}
                     </td>
                     <td className="py-2.5 px-3.5 text-slate-500 text-[11px]">
                       <span className="bg-slate-100 px-2 py-0.5 rounded-full font-medium">
