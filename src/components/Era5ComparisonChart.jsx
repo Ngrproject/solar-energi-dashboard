@@ -7,7 +7,7 @@ import {
   Sun,
   Scale,
   Sparkles,
-  Flame,
+  Gauge,
 } from 'lucide-react';
 
 export default function Era5ComparisonChart({
@@ -635,7 +635,7 @@ export default function Era5ComparisonChart({
               : 'bg-white border border-rose-200 text-rose-700 hover:bg-rose-50'
               }`}
           >
-            <Flame className="w-3 h-3 text-rose-500" />
+            <Gauge className="w-3 h-3 text-rose-500" />
             <span>ERA5 vs Dummy Load</span>
           </button>
           <button

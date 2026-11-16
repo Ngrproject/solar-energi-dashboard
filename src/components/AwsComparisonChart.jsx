@@ -10,7 +10,7 @@ import {
   Zap,
   Battery,
   Maximize2,
-  Flame,
+  Gauge,
 } from 'lucide-react';
 
 export default function AwsComparisonChart({
@@ -666,7 +666,7 @@ export default function AwsComparisonChart({
               : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
           >
-            <Flame className="w-3.5 h-3.5" />
+            <Gauge className="w-3.5 h-3.5" />
             AWS vs Dummy Load
           </button>
           <button

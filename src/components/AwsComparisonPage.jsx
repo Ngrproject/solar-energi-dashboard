@@ -21,7 +21,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Maximize2,
-  Flame,
+  Gauge,
 } from 'lucide-react';
 import {
   parseAwsFile,
@@ -868,7 +868,7 @@ return (
           <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs relative overflow-hidden group hover:shadow-md transition-all">
             <div className="flex items-center justify-between mb-2">
               <span className="p-2.5 rounded-2xl bg-rose-50 text-rose-600 border border-rose-100">
-                <Flame className="w-5 h-5 text-rose-600" />
+                <Gauge className="w-5 h-5 text-rose-600" />
               </span>
               <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${strengthDump.badgeBg}`}>
                 {strengthDump.label}

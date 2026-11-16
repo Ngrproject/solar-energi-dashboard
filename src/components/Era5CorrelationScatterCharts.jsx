@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import ReactECharts from 'echarts-for-react';
-import { TrendingUp, Zap, Sun, Battery, Flame } from 'lucide-react';
+import { TrendingUp, Zap, Sun, Battery, Gauge } from 'lucide-react';
 import { getCorrelationStrength } from '../services/era5Service';
 
 function SingleScatterPlot({
@@ -250,7 +250,7 @@ export default function Era5CorrelationScatterCharts({ alignedData = [], stats }
           regression={stats.reg_dump}
           r={stats.r_dump}
           r2={stats.r2_dump}
-          icon={Flame}
+          icon={Gauge}
         />
         <SingleScatterPlot
           title="ERA5 vs Sensor Cahaya (Lux)"

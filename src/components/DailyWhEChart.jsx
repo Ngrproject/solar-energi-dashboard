@@ -146,22 +146,37 @@ function DailyWhEChart({ logs = [], selectedDate, onDateChange, minDate, maxDate
 
   return (
     <div className="white-card rounded-2xl p-6 lg:col-span-2">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-3">
-        <div>
+      <div className="flex flex-col gap-2.5 mb-3">
+        {/* Baris 1: Judul Grafik & Pemilih Periode */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800">{chartTitle}</h2>
-          <div className="flex flex-wrap items-center gap-2 mt-0.5">
-            <p className="text-xs text-slate-400">Produksi Daya Solar Per {period === 'harian' ? 'Hari (Reset 00:00)' : period === 'mingguan' ? 'Minggu' : 'Bulan'} (Watt-Hour)</p>
-            {period === 'harian' && effectiveDate && (
-              <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-2 py-0.5 rounded-full border border-blue-200">
-                Terpilih: {effectiveDate}
-              </span>
-            )}
+
+          {/* Period Selector Tabs */}
+          <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 shrink-0">
+            <button
+              onClick={() => setPeriod('harian')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${period === 'harian' ? 'bg-white text-blue-600 shadow-sm font-bold' : 'hover:text-slate-900'}`}
+            >
+              Harian
+            </button>
+            <button
+              onClick={() => setPeriod('mingguan')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${period === 'mingguan' ? 'bg-teal-600 text-white shadow-sm font-bold' : 'hover:text-slate-900'}`}
+            >
+              Mingguan
+            </button>
+            <button
+              onClick={() => setPeriod('bulanan')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${period === 'bulanan' ? 'bg-purple-600 text-white shadow-sm font-bold' : 'hover:text-slate-900'}`}
+            >
+              Bulanan
+            </button>
           </div>
         </div>
 
-        {/* Action Controls: Date Input + Period Selector Tabs */}
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          {period === 'harian' && (
+        {/* Baris 2: Pemilih Tanggal (Harian) */}
+        <div className={`flex flex-wrap items-center ${period === 'harian' ? 'justify-between' : 'justify-end'} gap-2 min-h-[30px]`}>
+          {period === 'harian' ? (
             <div className="flex items-center gap-1.5 bg-slate-50 hover:bg-slate-100/90 border border-slate-200 px-2.5 py-1 rounded-xl text-xs shadow-sm transition-all">
               <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
               <input
@@ -174,32 +189,11 @@ function DailyWhEChart({ logs = [], selectedDate, onDateChange, minDate, maxDate
                 title="Pilih tanggal hari kemarin untuk disorot dan diinspeksi"
               />
             </div>
-          )}
-
-          <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">
-            <button
-              onClick={() => setPeriod('harian')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${period === 'harian' ? 'bg-white text-blue-600 shadow-sm font-bold' : 'hover:text-slate-900'}`}
-            >
-              Harian
-            </button>
-            <button
-              onClick={() => setPeriod('mingguan')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${period === 'mingguan' ? 'bg-teal-600 text-white shadow-sm font-bold' : 'hover:text-slate-900'}`}
-            >
-              Mingguan
-            </button>
-            <button
-              onClick={() => setPeriod('bulanan')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${period === 'bulanan' ? 'bg-purple-600 text-white shadow-sm font-bold' : 'hover:text-slate-900'}`}
-            >
-              Bulanan
-            </button>
-          </div>
+          ) : <div />}
         </div>
       </div>
 
-      <div className="h-64 w-full">
+      <div className="h-[340px] w-full">
         <ReactECharts
           option={option}
           style={{ height: '100%', width: '100%' }}

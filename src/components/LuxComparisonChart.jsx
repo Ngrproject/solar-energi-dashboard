@@ -145,8 +145,23 @@ function LuxComparisonChart({ logs = [], selectedDate, onDateChange, minDate, ma
           name: activeConfig.yAxisName,
           nameTextStyle: { color: activeConfig.color, fontWeight: 'bold' },
           splitLine: { lineStyle: { color: '#f1f5f9' } },
-          min: activeConfig.unit === '%' ? 0 : undefined,
-          max: activeConfig.unit === '%' ? 100 : undefined,
+          scale: activeConfig.unit === 'Volt',
+          min: activeConfig.unit === 'Volt'
+            ? (value) => {
+                if (value.min === Infinity || isNaN(value.min)) return 0;
+                const range = value.max - value.min;
+                const pad = Math.max(0.4, range * 0.15);
+                return Math.max(0, Math.floor((value.min - pad) * 2) / 2);
+              }
+            : (activeConfig.unit === '%' ? 0 : undefined),
+          max: activeConfig.unit === 'Volt'
+            ? (value) => {
+                if (value.max === -Infinity || isNaN(value.max)) return 15;
+                const range = value.max - value.min;
+                const pad = Math.max(0.4, range * 0.15);
+                return Math.ceil((value.max + pad) * 2) / 2;
+              }
+            : (activeConfig.unit === '%' ? 100 : undefined),
           axisLabel: {
             color: '#64748b',
             fontFamily: 'JetBrains Mono',
@@ -198,30 +213,42 @@ function LuxComparisonChart({ logs = [], selectedDate, onDateChange, minDate, ma
 
   return (
     <div className="white-card rounded-2xl p-6 lg:col-span-2">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-4 gap-3">
-        <div>
+      <div className="flex flex-col gap-2.5 mb-3">
+        {/* Baris 1: Judul Grafik & Pemilih Periode */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <SunMedium className="w-4 h-4 text-amber-500" />
             <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800">
               Komparasi Intensitas Cahaya (Lux) vs Parameter Energi
             </h2>
           </div>
-          <div className="flex flex-wrap items-center gap-2 mt-0.5">
-            <p className="text-xs text-slate-400">
-              Bandingkan kondisi cahaya matahari dengan parameter listrik pilihan Anda
-            </p>
-            {period === 'harian' && effectiveDate && (
-              <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-2 py-0.5 rounded-full border border-blue-200">
-                {effectiveDate} ({filteredLogs.length} titik)
-              </span>
-            )}
+
+          {/* Period Selector Tabs */}
+          <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 shrink-0">
+            <button
+              onClick={() => setPeriod('harian')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${period === 'harian' ? 'bg-white text-blue-600 shadow-sm font-bold' : 'hover:text-slate-900'}`}
+            >
+              Harian
+            </button>
+            <button
+              onClick={() => setPeriod('mingguan')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${period === 'mingguan' ? 'bg-teal-600 text-white shadow-sm font-bold' : 'hover:text-slate-900'}`}
+            >
+              Mingguan
+            </button>
+            <button
+              onClick={() => setPeriod('bulanan')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${period === 'bulanan' ? 'bg-purple-600 text-white shadow-sm font-bold' : 'hover:text-slate-900'}`}
+            >
+              Bulanan
+            </button>
           </div>
         </div>
 
-        {/* Action Bar: Selector Dropdown & Period Tabs */}
-        <div className="flex flex-wrap items-center gap-3 self-start lg:self-auto">
-          {/* Date Picker (in Harian mode) */}
-          {period === 'harian' && (
+        {/* Baris 2: Pemilih Tanggal (Harian) & Dropdown Metrik */}
+        <div className={`flex flex-wrap items-center ${period === 'harian' ? 'justify-between' : 'justify-end'} gap-2 min-h-[30px]`}>
+          {period === 'harian' ? (
             <div className="flex items-center gap-1.5 bg-slate-50 hover:bg-slate-100/90 border border-slate-200 px-2.5 py-1 rounded-xl text-xs shadow-sm transition-all">
               <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
               <input
@@ -234,10 +261,10 @@ function LuxComparisonChart({ logs = [], selectedDate, onDateChange, minDate, ma
                 title="Pilih tanggal hari kemarin untuk melihat korelasi 10 menit"
               />
             </div>
-          )}
+          ) : <div />}
 
           {/* Metric Selector Dropdown */}
-          <div className="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700">
+          <div className="flex items-center gap-1.5 bg-slate-50 px-3 py-1 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700">
             <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
             <span className="text-slate-500">Bandingkan:</span>
             <select
@@ -254,39 +281,17 @@ function LuxComparisonChart({ logs = [], selectedDate, onDateChange, minDate, ma
               <option value="sunshine_hours_daily">Lama Penyinaran (Jam)</option>
             </select>
           </div>
-
-          {/* Period Selector Tabs */}
-          <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">
-            <button
-              onClick={() => setPeriod('harian')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${period === 'harian' ? 'bg-white text-blue-600 shadow-sm font-bold' : 'hover:text-slate-900'}`}
-            >
-              Harian
-            </button>
-            <button
-              onClick={() => setPeriod('mingguan')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${period === 'mingguan' ? 'bg-teal-600 text-white shadow-sm font-bold' : 'hover:text-slate-900'}`}
-            >
-              Mingguan
-            </button>
-            <button
-              onClick={() => setPeriod('bulanan')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${period === 'bulanan' ? 'bg-purple-600 text-white shadow-sm font-bold' : 'hover:text-slate-900'}`}
-            >
-              Bulanan
-            </button>
-          </div>
         </div>
       </div>
 
       {filteredLogs.length === 0 ? (
-        <div className="h-72 w-full flex flex-col items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200 p-4 text-center">
+        <div className="h-[340px] w-full flex flex-col items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200 p-4 text-center">
           <Calendar className="w-8 h-8 text-slate-300 mb-2" />
           <p className="text-xs font-bold text-slate-600">Tidak ada data sensor pada tanggal {effectiveDate}</p>
           <p className="text-[11px] text-slate-400 mt-0.5">Silakan pilih tanggal lain yang memiliki rekaman data.</p>
         </div>
       ) : (
-        <div className="h-72 w-full">
+        <div className="h-[340px] w-full">
           <ReactECharts option={option} style={{ height: '100%', width: '100%' }} notMerge={true} lazyUpdate={true} />
         </div>
       )}

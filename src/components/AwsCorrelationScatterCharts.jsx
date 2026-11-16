@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import ReactECharts from 'echarts-for-react';
-import { TrendingUp, Zap, Sun, Battery, Flame } from 'lucide-react';
+import { TrendingUp, Zap, Sun, Battery, Gauge } from 'lucide-react';
 import { getCorrelationStrength } from '../services/awsService';
 
 function SingleScatterPlot({
@@ -256,7 +256,7 @@ export default function AwsCorrelationScatterCharts({ alignedData = [], stats = 
             regression={stats.reg_dump || { m: 0, c: 0 }}
             r={stats.r_dump || 0}
             r2={stats.r2_dump || 0}
-            icon={Flame}
+            icon={Gauge}
           />
         </div>
       </div>
