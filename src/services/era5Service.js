@@ -183,29 +183,15 @@ export function parseEra5Csv(csvText, options = {}) {
     let deltaJm2 = 0;
     let w_m2 = 0;
 
-    if (deaccumulate) {
-      // In ERA5-Land Hourly, daily accumulation resets at 01:00 UTC (or when value drops sharply)
-      if (utcHour === 1 || prevRaw === null || rawJm2 < prevRaw * 0.5) {
-        deltaJm2 = rawJm2;
-      } else {
-        deltaJm2 = Math.max(0, rawJm2 - prevRaw);
-      }
-      prevRaw = rawJm2;
-
-      // Solar Irradiance in W/m²: 1 Watt = 1 Joule/second. Over 1 hour = 3600 seconds.
-      let flux = deltaJm2 / 3600;
-
-      // Handle unphysical spikes at step 0 (e.g. first row starting at 00:00 UTC with previous day's accumulation)
-      if (flux > maxPhysicalFlux) {
-        flux = 0; // Outlier or previous day leftover
-      }
-      w_m2 = flux;
-    } else {
-      // Direct division mode
-      prevRaw = rawJm2;
-      w_m2 = Math.min(rawJm2 / 3600, 10000);
-      deltaJm2 = rawJm2;
+    // In GEE's ECMWF/ERA5_LAND/HOURLY dataset,
+    // surface_solar_radiation_downwards_hourly is already the 1-hour interval integral in J/m².
+    // Fluks daya radiasi (W/m²) = J/m² / 3600 detik (1 Watt = 1 Joule/detik).
+    deltaJm2 = Math.max(0, rawJm2);
+    let flux = deltaJm2 / 3600;
+    if (flux > maxPhysicalFlux) {
+      flux = 0;
     }
+    w_m2 = flux;
 
     // WIB Date (UTC+7)
     const wibMs = utcDate.getTime() + 7 * 3600 * 1000;
@@ -396,6 +382,7 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
     daylightOnly = false,
     dateFilter = 'ALL',
     panelScale = 1,
+    timeShiftHour = -1, // -1: Geser 1 jam ke kiri (Awal Interval [T-1, T] sinkron ke sensor lapangan [T-1, T])
   } = options;
 
   const scale = Number(panelScale) === 4 ? 4 : 1;
@@ -482,9 +469,42 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
   const aligned = [];
 
   era5Records.forEach((era) => {
-    const matchKey = timeZone === 'WIB' ? era.wibHourKey : era.utcHourKey;
-    const hourNum = timeZone === 'WIB' ? era.wibHour : era.utcHour;
-    const dateStr = timeZone === 'WIB' ? era.wibDateStr : era.utcDateStr;
+    let matchKey = timeZone === 'WIB' ? era.wibHourKey : era.utcHourKey;
+    let hourNum = timeZone === 'WIB' ? era.wibHour : era.utcHour;
+    let dateStr = timeZone === 'WIB' ? era.wibDateStr : era.utcDateStr;
+    let displayTime = timeZone === 'WIB' ? era.wibTimestamp.substring(0, 16) : era.utcTimestamp.substring(0, 16);
+    let wibTimestamp = era.wibTimestamp.substring(0, 16);
+    let utcTimestamp = era.utcTimestamp.substring(0, 16);
+
+    // Penyelarasan Waktu Interval:
+    // Di ECMWF ERA5-Land, nilai akumulasi radiasi diberi stempel waktu akhir jam (T_end).
+    // Sedangkan sensor darat mengelompokkan data ke stempel waktu awal jam (T_start, misal 11:00-11:59 -> 11:00).
+    // Dengan timeShiftHour = -1, waktu ERA5 digeser 1 jam ke kiri ke awal interval [T-1, T],
+    // sehingga kurva radiasi satelit dan daya panel surya sinkron sempurna.
+    if (timeShiftHour !== 0) {
+      const rawKey = timeZone === 'WIB' ? era.wibHourKey : era.utcHourKey;
+      if (rawKey && rawKey.includes(' ')) {
+        const [dPart, tPart] = rawKey.split(' ');
+        const [y, m, d] = dPart.split('-').map(Number);
+        const [h] = tPart.split(':').map(Number);
+        const shiftedUtcMs = Date.UTC(y, m - 1, d, h + timeShiftHour, 0, 0);
+        const shifted = new Date(shiftedUtcMs);
+        const yyyy = shifted.getUTCFullYear();
+        const mm = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+        const dd = String(shifted.getUTCDate()).padStart(2, '0');
+        const hh = String(shifted.getUTCHours()).padStart(2, '0');
+
+        matchKey = `${yyyy}-${mm}-${dd} ${hh}:00`;
+        hourNum = parseInt(hh, 10);
+        dateStr = `${yyyy}-${mm}-${dd}`;
+        displayTime = `${yyyy}-${mm}-${dd} ${hh}:00`;
+        if (timeZone === 'WIB') {
+          wibTimestamp = `${yyyy}-${mm}-${dd} ${hh}:00`;
+        } else {
+          utcTimestamp = `${yyyy}-${mm}-${dd} ${hh}:00`;
+        }
+      }
+    }
 
     // Apply date filter
     if (!matchesEra5DateFilter(dateStr, dateFilter)) {
@@ -559,10 +579,10 @@ export function alignHourlyData(sensorLogs = [], era5Records = [], options = {})
       timeZone,
       dateStr,
       hourNum,
-      displayTime: timeZone === 'WIB' ? era.wibTimestamp.substring(0, 16) : era.utcTimestamp.substring(0, 16),
+      displayTime,
       displayHour: `${String(hourNum).padStart(2, '0')}:00`,
-      wibTimestamp: era.wibTimestamp.substring(0, 16),
-      utcTimestamp: era.utcTimestamp.substring(0, 16),
+      wibTimestamp,
+      utcTimestamp,
       era5_w_m2: era.w_m2,
       era5_j_m2: era.raw_j_m2,
       era5_delta_j_m2: era.delta_j_m2,
@@ -750,3 +770,107 @@ export function calculateCorrelationStats(alignedData = []) {
     max_efficiency,
   };
 }
+
+/**
+ * DEFAULT LOCAL GEE BRIDGE SERVER URL
+ */
+export const DEFAULT_GEE_API_URL = 'http://localhost:5055';
+
+/**
+ * Check if local GEE python bridge server is alive and authenticated
+ */
+export async function checkGeeServerStatus(serverUrl = DEFAULT_GEE_API_URL) {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 2500);
+
+    const response = await fetch(`${serverUrl}/api/status`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      return { online: false, error: `HTTP ${response.status}: ${response.statusText}` };
+    }
+
+    const data = await response.json();
+    return {
+      online: data.status === 'connected',
+      status: data.status,
+      project: data.project,
+      clientEmail: data.client_email,
+      error: data.error,
+      syncState: data.syncState,
+      defaultCoordinates: data.defaultCoordinates,
+    };
+  } catch (err) {
+    return {
+      online: false,
+      error: err.name === 'AbortError' ? 'Koneksi ke server GEE timeout' : 'Server GEE lokal offline (belum dijalankan)',
+    };
+  }
+}
+
+/**
+ * Fetch hourly ERA5-Land data directly from Google Earth Engine through local Python bridge
+ */
+export async function fetchEra5FromGee({
+  startDate = '2026-10-01',
+  endDate = 'latest',
+  lat = -7.7187090,
+  lon = 109.0146142,
+  deaccumulate = false,
+  serverUrl = DEFAULT_GEE_API_URL,
+} = {}) {
+  const url = new URL(`${serverUrl}/api/era5`);
+  url.searchParams.set('start', startDate);
+  url.searchParams.set('end', endDate);
+  url.searchParams.set('lat', String(lat));
+  url.searchParams.set('lon', String(lon));
+
+  const response = await fetch(url.toString(), {
+    method: 'GET',
+  });
+
+  if (!response.ok) {
+    let errMsg = `Gagal mengambil data dari Google Earth Engine (HTTP ${response.status})`;
+    try {
+      const errJson = await response.json();
+      if (errJson && errJson.error) errMsg = errJson.error;
+    } catch {
+      // ignore
+    }
+    throw new Error(errMsg);
+  }
+
+  const data = await response.json();
+  return data;
+}
+
+/**
+ * Trigger immediate background synchronization of ERA5-Land data from Google Earth Engine
+ */
+export async function triggerGeeSync(serverUrl = DEFAULT_GEE_API_URL) {
+  const response = await fetch(`${serverUrl}/api/era5/sync`, {
+    method: 'POST',
+  });
+  if (!response.ok) {
+    throw new Error(`Gagal memicu sinkronisasi ERA5 (HTTP ${response.status})`);
+  }
+  return await response.json();
+}
+
+/**
+ * Get latest sync state of ERA5 from local bridge server
+ */
+export async function fetchGeeSyncState(serverUrl = DEFAULT_GEE_API_URL) {
+  try {
+    const response = await fetch(`${serverUrl}/api/era5/status`);
+    if (!response.ok) return null;
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+

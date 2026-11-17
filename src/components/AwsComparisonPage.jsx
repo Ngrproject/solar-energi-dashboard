@@ -22,6 +22,7 @@ import {
   ChevronRight,
   Maximize2,
   Gauge,
+  Satellite,
 } from 'lucide-react';
 import {
   parseAwsFile,
@@ -40,6 +41,7 @@ import AwsComparisonTable from './AwsComparisonTable';
 export default function AwsComparisonPage({
   logs = [],
   activeSheet = 'AUTO',
+  onNavigateToEra5,
 }) {
   // AWS File State
   const [awsFileData, setAwsFileData] = useState(null);
@@ -204,6 +206,11 @@ const handleLoadSampleFile = async () => {
     setIsLoadingSample(false);
   }
 };
+
+// Auto-load sample AWS Pyranometer file on mount so data is immediately visible
+useEffect(() => {
+  handleLoadSampleFile();
+}, []);
 
 const handleResetFile = () => {
   setAwsFileData(null);
@@ -396,14 +403,26 @@ return (
       <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-amber-400/20 via-transparent to-transparent pointer-events-none"></div>
 
       <div className="relative z-10 max-w-4xl">
-        <div className="flex flex-wrap items-center gap-2 mb-2.5">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-amber-200 border border-white/15 backdrop-blur-xs">
-            <Sun className="w-3.5 h-3.5 text-amber-300" />
-            Pyranometer AWS BMKG
-          </span>
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/10 text-white/80">
-            Satuan: W/m²
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-amber-200 border border-white/15 backdrop-blur-xs">
+              <Sun className="w-3.5 h-3.5 text-amber-300" />
+              Pyranometer AWS BMKG
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/10 text-white/80">
+              Satuan: W/m²
+            </span>
+          </div>
+          {onNavigateToEra5 && (
+            <button
+              type="button"
+              onClick={onNavigateToEra5}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/20 transition-colors cursor-pointer"
+            >
+              <Satellite className="w-3.5 h-3.5 text-blue-300" />
+              <span>Buka Komparasi Satelit ERA5 →</span>
+            </button>
+          )}
         </div>
 
         <h2 className="text-2xl sm:text-3xl font-black tracking-tight mb-2">

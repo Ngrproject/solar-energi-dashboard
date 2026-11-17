@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "npx vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "gee-server": "python server_gee.py"
   },
   "dependencies": {
     "echarts": "^5.5.0",

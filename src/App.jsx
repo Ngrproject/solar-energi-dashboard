@@ -165,58 +165,68 @@ export default function App() {
         </div>
       </header>
 
-      {/* PAGE NAVIGATION TABS BAR */}
-      <nav className="flex items-center gap-1.5 my-6 bg-slate-200/60 p-1.5 rounded-2xl max-w-2xl shadow-inner border border-slate-200/80 overflow-x-auto">
-        <button
+      {/* PAGE NAVIGATION TABS BAR (STICKY HEADER) */}
+      <div className="sticky top-0 z-40 bg-slate-100/90 backdrop-blur-md py-3 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 border-b border-slate-200/80 mb-6 transition-all">
+        <nav className="flex items-center gap-1.5 bg-slate-200/70 p-1.5 rounded-2xl max-w-3xl shadow-inner border border-slate-200/80 overflow-x-auto">
+          <button
             onClick={() => {
-            setActiveTab('dashboard');
-            setSelectedSheet('AUTO');
-          }}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap ${activeTab === 'dashboard'
-            ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              setActiveTab('dashboard');
+              setSelectedSheet('AUTO');
+            }}
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap cursor-pointer ${
+              activeTab === 'dashboard'
+                ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
             }`}
-        >
-          <LayoutDashboard className={`w-4 h-4 ${activeTab === 'dashboard' ? 'text-blue-600' : 'text-slate-400'}`} />
-          <span>Dashboard</span>
-        </button>
+          >
+            <LayoutDashboard className={`w-4 h-4 ${activeTab === 'dashboard' ? 'text-blue-600' : 'text-slate-400'}`} />
+            <span>Dashboard</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('data')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap ${activeTab === 'data'
-            ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+          <button
+            onClick={() => setActiveTab('data')}
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap cursor-pointer ${
+              activeTab === 'data'
+                ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
             }`}
-        >
-          <Database className={`w-4 h-4 ${activeTab === 'data' ? 'text-blue-600' : 'text-slate-400'}`} />
-          <span>Data Energi</span>
-          <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-extrabold ${activeTab === 'data' ? 'bg-blue-100 text-blue-700' : 'bg-slate-300/80 text-slate-700'}`}>
-            {logs.length}
-          </span>
-        </button>
+          >
+            <Database className={`w-4 h-4 ${activeTab === 'data' ? 'text-blue-600' : 'text-slate-400'}`} />
+            <span>Data Energi</span>
+            <span
+              className={`text-[10px] px-1.5 py-0.5 rounded-full font-extrabold ${
+                activeTab === 'data' ? 'bg-blue-100 text-blue-700' : 'bg-slate-300/80 text-slate-700'
+              }`}
+            >
+              {logs.length}
+            </span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('era5')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap ${activeTab === 'era5'
-            ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+          <button
+            onClick={() => setActiveTab('era5')}
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap cursor-pointer ${
+              activeTab === 'era5'
+                ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
             }`}
-        >
-          <Satellite className={`w-4 h-4 ${activeTab === 'era5' ? 'text-blue-600' : 'text-slate-400'}`} />
-          <span>Komparasi ERA5</span>
-        </button>
+          >
+            <Satellite className={`w-4 h-4 ${activeTab === 'era5' ? 'text-blue-600' : 'text-slate-400'}`} />
+            <span>Komparasi ERA5</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('aws')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap ${activeTab === 'aws'
-            ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+          <button
+            onClick={() => setActiveTab('aws')}
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap cursor-pointer ${
+              activeTab === 'aws'
+                ? 'bg-white text-amber-600 shadow-md shadow-slate-200/80 scale-[1.02]'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
             }`}
-        >
-          <Sun className={`w-4 h-4 ${activeTab === 'aws' ? 'text-amber-500' : 'text-slate-400'}`} />
-          <span>Komparasi AWS</span>
-        </button>
-      </nav>
+          >
+            <Sun className={`w-4 h-4 ${activeTab === 'aws' ? 'text-amber-500' : 'text-slate-400'}`} />
+            <span>Komparasi AWS</span>
+          </button>
+        </nav>
+      </div>
 
       {/* TAB CONTENT RENDERER */}
       {activeTab === 'dashboard' ? (
@@ -305,6 +315,7 @@ export default function App() {
               logs={logs}
               selectedGlobalDate={selectedDailyDate}
               activeSheet={activeSheet}
+              onNavigateToAws={() => setActiveTab('aws')}
             />
           </ErrorBoundary>
         </main>
@@ -315,6 +326,7 @@ export default function App() {
             <AwsComparisonPage
               logs={logs}
               activeSheet={activeSheet}
+              onNavigateToEra5={() => setActiveTab('era5')}
             />
           </ErrorBoundary>
         </main>
