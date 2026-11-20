@@ -772,9 +772,9 @@ export function calculateCorrelationStats(alignedData = []) {
 }
 
 /**
- * DEFAULT LOCAL GEE BRIDGE SERVER URL
+ * DEFAULT GEE BRIDGE SERVER URL (mendukung Environment Variable di Cloud / Hosting)
  */
-export const DEFAULT_GEE_API_URL = 'http://localhost:5055';
+export const DEFAULT_GEE_API_URL = import.meta.env.VITE_GEE_API_URL || 'http://localhost:5055';
 
 /**
  * Check if local GEE python bridge server is alive and authenticated

@@ -1,0 +1,48 @@
+name: Sinkronisasi Otomatis ERA5-Land (GEE)
+
+on:
+  schedule:
+    # Berjalan otomatis setiap hari pukul 03.00 WIB (20.00 UTC)
+    - cron: '0 20 * * *'
+  workflow_dispatch: # Memungkinkan tombol "Run workflow" manual di GitHub Actions
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install earthengine-api
+
+      - name: Sinkronisasi Data ERA5-Land dari Google Earth Engine
+        env:
+          GEE_SERVICE_ACCOUNT_KEY: ${{ secrets.GEE_SERVICE_ACCOUNT_KEY }}
+        run: |
+          python scripts/sync_era5_cloud.py
+
+      - name: Commit dan Push Perubahan CSV
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/era5_cilacap_latest.csv public/era5_cilacap_october.csv
+          if git diff --staged --quiet; then
+            echo "Tidak ada perubahan data baru dari satelit ERA5-Land."
+          else
+            git commit -m "chore: auto-update ERA5-Land satellite data [skip ci]"
+            git push origin main
+            echo "File CSV berhasil diperbarui dan dipush ke GitHub!"
+          fi
