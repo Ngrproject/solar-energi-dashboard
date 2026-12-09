@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { RefreshCw, CheckCircle2, AlertTriangle, BellRing, Layers, LayoutDashboard, Database, Satellite, Sun } from 'lucide-react';
+import { RefreshCw, CheckCircle2, AlertTriangle, BellRing, Layers, LayoutDashboard, Database, Sun } from 'lucide-react';
 import { fetchSolarLogs, calculateDiagnostics, getAvailableSheetOptions, getAvailableDates, getLatestDate } from './services/solarService';
 import logoImg from './assets/logo.png';
 import RealTimeClock from './components/RealTimeClock';
@@ -13,12 +13,11 @@ import DeltaWh10mChart from './components/DeltaWh10mChart';
 import LuxComparisonChart from './components/LuxComparisonChart';
 import PanelEstimationChart from './components/PanelEstimationChart';
 import DataTable from './components/DataTable';
-import Era5ComparisonPage from './components/Era5ComparisonPage';
 import AwsComparisonPage from './components/AwsComparisonPage';
 import ErrorBoundary from './components/ErrorBoundary';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' (Page 1), 'data' (Page 2), 'era5' (Page 3), or 'aws' (Page 4)
+  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' (Page 1), 'data' (Page 2), or 'aws' (Page 3)
   const [logs, setLogs] = useState([]);
   const [activeSheet, setActiveSheet] = useState('AUTO');
   const [selectedSheet, setSelectedSheet] = useState('AUTO');
@@ -78,13 +77,12 @@ export default function App() {
   }, [selectedSheet]);
 
   useEffect(() => {
-    // Only auto-refresh in live Dashboard mode; pause during ERA5 comparison inspection to avoid resetting zoom/timeline
-    if (!autoRefresh || activeTab === 'era5') return;
+    if (!autoRefresh) return;
     const interval = setInterval(() => {
       loadData(true, selectedSheet);
     }, 10000);
     return () => clearInterval(interval);
-  }, [autoRefresh, selectedSheet, activeTab]);
+  }, [autoRefresh, selectedSheet]);
 
   const latestRecord = useMemo(() => (logs.length > 0 ? logs[logs.length - 1] : null), [logs]);
   const diagnostics = useMemo(() => calculateDiagnostics(latestRecord), [latestRecord]);
@@ -167,7 +165,7 @@ export default function App() {
 
       {/* PAGE NAVIGATION TABS BAR (STICKY HEADER) */}
       <div className="sticky top-0 z-40 bg-slate-100/90 backdrop-blur-md py-3 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 border-b border-slate-200/80 mb-6 transition-all">
-        <nav className="flex items-center gap-1.5 bg-slate-200/70 p-1.5 rounded-2xl max-w-3xl shadow-inner border border-slate-200/80 overflow-x-auto">
+        <nav className="flex items-center gap-1.5 bg-slate-200/70 p-1.5 rounded-2xl max-w-2xl shadow-inner border border-slate-200/80 overflow-x-auto">
           <button
             onClick={() => {
               setActiveTab('dashboard');
@@ -200,18 +198,6 @@ export default function App() {
             >
               {logs.length}
             </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('era5')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap cursor-pointer ${
-              activeTab === 'era5'
-                ? 'bg-white text-blue-600 shadow-md shadow-slate-200/80 scale-[1.02]'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-            }`}
-          >
-            <Satellite className={`w-4 h-4 ${activeTab === 'era5' ? 'text-blue-600' : 'text-slate-400'}`} />
-            <span>Komparasi ERA5</span>
           </button>
 
           <button
@@ -307,26 +293,13 @@ export default function App() {
             setDateTo={setDateTo}
           />
         </main>
-      ) : activeTab === 'era5' ? (
-        /* PAGE 3: KOMPARASI ERA5 SATELLITE VIEW */
-        <main>
-          <ErrorBoundary>
-            <Era5ComparisonPage
-              logs={logs}
-              selectedGlobalDate={selectedDailyDate}
-              activeSheet={activeSheet}
-              onNavigateToAws={() => setActiveTab('aws')}
-            />
-          </ErrorBoundary>
-        </main>
       ) : (
-        /* PAGE 4: KOMPARASI AWS PYRANOMETER VIEW */
+        /* PAGE 3: KOMPARASI AWS PYRANOMETER VIEW */
         <main>
           <ErrorBoundary>
             <AwsComparisonPage
               logs={logs}
               activeSheet={activeSheet}
-              onNavigateToEra5={() => setActiveTab('era5')}
             />
           </ErrorBoundary>
         </main>

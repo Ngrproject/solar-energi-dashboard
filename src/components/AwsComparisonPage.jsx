@@ -22,7 +22,6 @@ import {
   ChevronRight,
   Maximize2,
   Gauge,
-  Satellite,
 } from 'lucide-react';
 import {
   parseAwsFile,
@@ -41,7 +40,6 @@ import AwsComparisonTable from './AwsComparisonTable';
 export default function AwsComparisonPage({
   logs = [],
   activeSheet = 'AUTO',
-  onNavigateToEra5,
 }) {
   // AWS File State
   const [awsFileData, setAwsFileData] = useState(null);
@@ -413,16 +411,6 @@ return (
               Satuan: W/m²
             </span>
           </div>
-          {onNavigateToEra5 && (
-            <button
-              type="button"
-              onClick={onNavigateToEra5}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/20 transition-colors cursor-pointer"
-            >
-              <Satellite className="w-3.5 h-3.5 text-blue-300" />
-              <span>Buka Komparasi Satelit ERA5 →</span>
-            </button>
-          )}
         </div>
 
         <h2 className="text-2xl sm:text-3xl font-black tracking-tight mb-2">
