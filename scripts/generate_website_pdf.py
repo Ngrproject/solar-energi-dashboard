@@ -75,10 +75,10 @@ def build_pdf():
 
     # 4. Dedicated Figure and Table captions
     def caption_replacer(match):
-        caption_text = match.group(1).strip()
-        if caption_text.startswith("Gambar"):
+        caption_text = md_inline.renderInline(match.group(1).strip())
+        if match.group(1).strip().startswith("Gambar"):
             return f'\n\n<div class="figure-caption">{caption_text}</div>\n\n'
-        elif caption_text.startswith("Tabel"):
+        elif match.group(1).strip().startswith("Tabel"):
             return f'\n\n<div class="table-caption">{caption_text}</div>\n\n'
         return match.group(0)
 
@@ -309,7 +309,7 @@ body {{
     <div class="system-title">SOLAR ENERGY MONITORING SYSTEM WEB DASHBOARD</div>
     <div class="title-accent-bar"></div>
     <div class="system-subtitle">
-      Dokumentasi Lengkap Arsitektur Frontend React + Vite + Apache ECharts, Mekanisme Komunikasi Google Sheets (GViz & CSV Export), Komparasi Satelit ERA5-Land, & Validasi Pyranometer AWS BMKG
+      Dokumentasi Lengkap Arsitektur Frontend React + Vite + Apache ECharts, Mekanisme Komunikasi Google Sheets (GViz & CSV Export), & Validasi Pyranometer AWS BMKG
     </div>
   </div>
 
@@ -319,25 +319,25 @@ body {{
       <p>Koneksi client-side via GViz/CSV Export tanpa API key, validasi bulan anti-false-fallback, konversi UTC ke WIB, auto-polling 10 detik, & fallback mock 24 jam.</p>
     </div>
     <div class="feature-card">
-      <h4>2. Tab Dashboard & Data Energi</h4>
-      <p>Panel diagnostik 3-status ESP32, 4 kartu ringkasan telemetri, 7 grafik interaktif ECharts, tabel 17 kolom, dan ekspor CSV/Excel (.xlsx) mode WIB & UTC.</p>
+      <h4>2. Tab 1: Dashboard Real-Time</h4>
+      <p>Panel diagnostik 3-status ESP32 (ONLINE, STANDBY, OFFLINE), 4 kartu ringkasan telemetri, jam kembar WIB/UTC, & 7 grafik interaktif Apache ECharts.</p>
     </div>
     <div class="feature-card">
-      <h4>3. Komparasi Satelit ERA5-Land (GEE)</h4>
-      <p>Otomatisasi cloud harian via GitHub Actions (03:00 WIB), bridge Flask opsional, koreksi time-shift fisik T-1, serta analisis Pearson r & R².</p>
+      <h4>3. Tab 2: Data Energi & Ekspor</h4>
+      <p>Tabel riwayat 17 kolom, live search, filter rentang tanggal, pengurutan ASC/DESC, paginasi dinamis, & ekspor CSV/Excel (.xlsx) mode WIB atau UTC.</p>
     </div>
     <div class="feature-card">
-      <h4>4. Validasi Pyranometer AWS BMKG</h4>
-      <p>Auto-load sampel Excel AWS Stamet Cilacap, sinkronisasi otomatis Google Sheets bulanan (AUTO_AWS), serta penyelarasan 10-menit presisi & per jam.</p>
+      <h4>4. Tab 3: Komparasi AWS BMKG</h4>
+      <p>Auto-load sampel Excel AWS Stamet Cilacap, sinkronisasi otomatis Google Sheets bulanan (AUTO_AWS), resolusi 10-menit/per jam, & analisis Pearson r & R².</p>
     </div>
   </div>
 
   <div class="bottom-meta-box">
     <div class="meta-grid">
       <div class="meta-lbl">Nomor Dokumen</div>
-      <div class="meta-val">: DOC-WEB-BMKG-UPB-2026-v1.0</div>
+      <div class="meta-val">: DOC-WEB-BMKG-UPB-2026-v1.1</div>
       <div class="meta-lbl">Edisi / Tanggal</div>
-      <div class="meta-val">: Edisi Lengkap v1.0 &bull; 9 Desember 2026</div>
+      <div class="meta-val">: Edisi Revisi 3-Tab v1.1 &bull; 9 Desember 2026</div>
       <div class="meta-lbl">Direktori Aplikasi</div>
       <div class="meta-val">: solar energi dash (React 18 + Vite 5 + Vercel)</div>
       <div class="meta-lbl">Instansi Pengelola</div>
@@ -683,7 +683,7 @@ hr {{ display: none; }}
 
             footer_template = """
             <div style="font-family: 'Segoe UI', Arial, sans-serif; font-size: 7.5pt; color: #64748b; width: 100%; border-top: 1px solid #cbd5e1; padding: 3px 18mm 0 25mm; display: flex; justify-content: space-between; align-items: center; box-sizing: border-box;">
-              <span>Dokumen No: DOC-WEB-BMKG-UPB-2026-v1.0 &bull; NGR Media</span>
+              <span>Dokumen No: DOC-WEB-BMKG-UPB-2026-v1.1 &bull; NGR Media</span>
               <span>Halaman <span class="pageNumber"></span> dari <span class="totalPages"></span></span>
             </div>
             """
@@ -705,14 +705,13 @@ hr {{ display: none; }}
         writer.append(str(cover_pdf_path))
         writer.append(str(body_pdf_path))
 
-        try:
-            with open(OUT_PDF_FILE, "wb") as f_out:
-                writer.write(f_out)
-            print(f"SUCCESS: Generated {OUT_PDF_FILE}")
-        except PermissionError:
-            with open(ALT_PDF_FILE, "wb") as f_out:
-                writer.write(f_out)
-            print(f"SUCCESS: Generated alternative {ALT_PDF_FILE}")
+        for target_pdf in [ALT_PDF_FILE, OUT_PDF_FILE]:
+            try:
+                with open(target_pdf, "wb") as f_out:
+                    writer.write(f_out)
+                print(f"SUCCESS: Generated {target_pdf}")
+            except PermissionError:
+                print(f"SKIPPED (locked/open): {target_pdf}")
         writer.close()
 
 

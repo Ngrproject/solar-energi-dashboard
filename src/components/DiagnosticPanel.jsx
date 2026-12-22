@@ -1,5 +1,6 @@
 import React from 'react';
 import { ShieldCheck, HardDrive, Wifi, Cpu, Thermometer, Clock, Activity, Moon } from 'lucide-react';
+import { parseSdStorageInfo } from '../services/solarService';
 
 function DiagnosticPanel({ diagnostics }) {
   const {
@@ -14,9 +15,24 @@ function DiagnosticPanel({ diagnostics }) {
     wifiRssi = -90,
     wifiQuality = 'Weak',
     sdStatus = 'MOUNTED',
+    sdStorage,
     lastSeenWib = '-',
     lastSeenUtc = '-',
   } = diagnostics || {};
+
+  const resolvedSd = sdStorage || parseSdStorageInfo(sdStatus, 4);
+  const sdBarColor = resolvedSd.isError
+    ? 'bg-rose-500'
+    : resolvedSd.usedPercent >= 90
+    ? 'bg-rose-600'
+    : resolvedSd.usedPercent >= 75
+    ? 'bg-amber-500'
+    : 'bg-blue-600';
+  const sdBarWidth = resolvedSd.isError
+    ? 100
+    : resolvedSd.hasNumericSpace
+    ? Math.max(resolvedSd.usedPercent > 0 ? 4 : 0, Math.min(100, resolvedSd.usedPercent))
+    : 0;
 
   return (
     <section className="mt-6">
@@ -115,12 +131,46 @@ function DiagnosticPanel({ diagnostics }) {
           </div>
 
           {/* SD Card Status */}
-          <div className="bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80">
-            <div className="text-[11px] text-slate-500 uppercase font-semibold flex items-center gap-1.5">
-              <HardDrive className="w-3.5 h-3.5 text-emerald-600" /> SD Card
+          <div
+            className="bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80 flex flex-col justify-between"
+            title={resolvedSd.detailTooltip}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="text-[11px] text-slate-500 uppercase font-semibold flex items-center gap-1.5">
+                <HardDrive className={`w-3.5 h-3.5 ${resolvedSd.isError ? 'text-rose-600' : 'text-emerald-600'}`} />
+                <span>SD Card</span>
+              </div>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold border ${
+                  resolvedSd.isError
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : 'bg-white text-slate-600 border-slate-200'
+                }`}
+              >
+                {sdStatus}
+              </span>
             </div>
-            <div className="mt-1 flex items-center gap-1.5">
-              <span className="font-bold text-xs text-emerald-700 font-mono">{sdStatus}</span>
+
+            <div className="mt-2">
+              <div
+                className={`w-full h-3 rounded-[3px] overflow-hidden border ${
+                  resolvedSd.isError
+                    ? 'bg-rose-100 border-rose-300'
+                    : 'bg-slate-200/90 border-slate-300/90'
+                }`}
+              >
+                <div
+                  className={`h-full transition-all duration-500 ${sdBarColor}`}
+                  style={{ width: `${sdBarWidth}%` }}
+                />
+              </div>
+              <div
+                className={`mt-1 text-[11px] font-medium truncate ${
+                  resolvedSd.isError ? 'text-rose-600 font-semibold' : 'text-slate-600'
+                }`}
+              >
+                {resolvedSd.freeLabel}
+              </div>
             </div>
           </div>
 

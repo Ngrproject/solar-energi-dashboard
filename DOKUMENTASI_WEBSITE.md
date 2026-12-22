@@ -1,7 +1,7 @@
 # BUKU PANDUAN LENGKAP SISTEM WEBSITE
 ## SOLAR ENERGY MONITORING SYSTEM — WEB DASHBOARD & CLOUD ANALYTICS
 **Stasiun Meteorologi BMKG Cilacap & Universitas Putra Bangsa (UPB)**  
-*Dokumen No: DOC-WEB-BMKG-UPB-2026-v1.0 | Edisi: Desember 2026*
+*Dokumen No: DOC-WEB-BMKG-UPB-2026-v1.1 | Edisi Revisi: Desember 2026*
 
 ---
 
@@ -11,9 +11,9 @@
 |:---|:---|
 | **Judul Dokumen** | Buku Panduan Lengkap Sistem Website & Integrasi Cloud Database |
 | **Nama Aplikasi Web** | Solar Energy Monitoring System Dashboard (`solar energi dash`) |
-| **Nomor Dokumen** | `DOC-WEB-BMKG-UPB-2026-v1.0` |
+| **Nomor Dokumen** | `DOC-WEB-BMKG-UPB-2026-v1.1` |
 | **Klasifikasi Dokumen** | Dokumentasi Teknis Website, Integrasi Google Sheets, & Panduan Pengguna |
-| **Edisi / Versi** | Edisi Lengkap (Versi 1.0) |
+| **Edisi / Versi** | Edisi Revisi 3-Tab (Versi 1.1) |
 | **Tanggal Efektif** | 9 Desember 2026 |
 | **URL Produksi Live** | `https://solar-energi-dashboard.vercel.app/` |
 | **Institusi Kerjasama** | Badan Meteorologi, Klimatologi, dan Geofisika (BMKG) Stasiun Meteorologi Cilacap & Universitas Putra Bangsa (UPB) |
@@ -24,9 +24,9 @@
 
 ## KATA PENGANTAR
 
-Puji syukur dipanjatkan ke hadirat Tuhan Yang Maha Esa atas tersusunnya **Buku Panduan Lengkap Sistem Website Solar Energy Monitoring System**. Buku panduan ini dirancang khusus untuk mendokumentasikan secara menyeluruh arsitektur perangkat lunak aplikasi web (`solar energi dash`), mulai dari tumpukan teknologi frontend, alur komunikasi data waktu nyata dengan **Google Sheets**, logika pemrosesan zona waktu dan validasi data, panduan pengoperasian seluruh fitur 4 tab antarmuka, hingga prosedur instalasi lokal, otomatisasi *cloud* GitHub Actions, serta pemecahan masalah (*troubleshooting*).
+Puji syukur dipanjatkan ke hadirat Tuhan Yang Maha Esa atas tersusunnya **Buku Panduan Lengkap Sistem Website Solar Energy Monitoring System**. Buku panduan edisi revisi ini dirancang untuk mendokumentasikan secara menyeluruh arsitektur perangkat lunak aplikasi web (`solar energi dash`), mulai dari tumpukan teknologi frontend, alur komunikasi data waktu nyata dengan **Google Sheets**, logika pemrosesan zona waktu dan validasi data, panduan pengoperasian seluruh fitur **3 Tab Utama** antarmuka (*Dashboard*, *Data Energi*, dan *Komparasi AWS*), hingga prosedur instalasi lokal, penerbitan produksi *cloud* di Vercel, serta pemecahan masalah (*troubleshooting*).
 
-Secara khusus, dokumen ini mengulas secara mendalam bagaimana aplikasi web React berbasis *client-side* berkomunikasi secara aman, andal, dan tanpa ketergantungan API Key berbayar dengan Google Sheets sebagai basis data telemetri utama, serta bagaimana mekanisme cadangan (*fallback*) dan validasi silang dengan satelit reanalisis iklim **ECMWF ERA5-Land** serta pyranometer **AWS BMKG** dijalankan.
+Secara khusus, dokumen ini mengulas secara mendalam bagaimana aplikasi web React berbasis *client-side* berkomunikasi secara aman, andal, dan tanpa ketergantungan API Key berbayar dengan Google Sheets sebagai basis data telemetri utama, serta bagaimana mekanisme cadangan (*fallback*) dan validasi silang dengan pyranometer **AWS BMKG** dijalankan.
 
 Diharapkan buku panduan ini dapat membantu teknisi IT, pengamat cuaca (PMG), mahasiswa peneliti, maupun pengembang lanjutan dalam memahami, mengoperasikan, dan mengembangkan sistem website ini secara optimal.
 
@@ -56,25 +56,22 @@ Diharapkan buku panduan ini dapat membantu teknisi IT, pengamat cuaca (PMG), mah
   - [2.6 Parsing CSV, Pemetaan Alias Kolom, & Penanganan Sel Kosong](#26-parsing-csv-pemetaan-alias-kolom--penanganan-sel-kosong)
   - [2.7 Standardisasi Zona Waktu Ganda (UTC Database ke WIB UTC+7)](#27-standardisasi-zona-waktu-ganda-utc-database-ke-wib-utc7)
   - [2.8 Caching Multi-Sheet, Auto-Polling 10 Detik, Toast Notifikasi, & Fallback Mock](#28-caching-multi-sheet-auto-polling-10-detik-toast-notifikasi--fallback-mock)
-- [BAB III: PANDUAN PENGOPERASIAN ANTARMUKA 4-TAB WEBSITE](#bab-iii-panduan-pengoperasian-antarmuka-4-tab-website)
+- [BAB III: PANDUAN PENGOPERASIAN ANTARMUKA 3-TAB WEBSITE](#bab-iii-panduan-pengoperasian-antarmuka-3-tab-website)
   - [3.1 Header Global, Widget Jam Kembar Real-Time, & Bilah Navigasi Sticky](#31-header-global-widget-jam-kembar-real-time--bilah-navigasi-sticky)
   - [3.2 Tab 1: Panel Diagnostik Kesehatan Perangkat](#32-tab-1-panel-diagnostik-kesehatan-perangkat)
   - [3.3 Tab 1: Empat Kartu Ringkasan Metrik Telemetri](#33-tab-1-empat-kartu-ringkasan-metrik-telemetri)
   - [3.4 Tab 1: Tujuh Grafik Interaktif Apache ECharts & Filter Harian Mandiri](#34-tab-1-tujuh-grafik-interaktif-apache-echarts--filter-harian-mandiri)
   - [3.5 Tab 2: Manajemen Data Energi, Pengurutan, & Ekspor CSV/XLSX](#35-tab-2-manajemen-data-energi-pengurutan--ekspor-csvxlsx)
-  - [3.6 Tab 3: Komparasi Satelit ERA5-Land ECMWF & Integrasi Google Earth Engine](#36-tab-3-komparasi-satelit-era5-land-ecmwf--integrasi-google-earth-engine)
-  - [3.7 Tab 4: Komparasi Sensor Radiasi Pyranometer AWS BMKG](#37-tab-4-komparasi-sensor-radiasi-pyranometer-aws-bmkg)
+  - [3.6 Tab 3: Komparasi Sensor Radiasi Pyranometer AWS BMKG](#36-tab-3-komparasi-sensor-radiasi-pyranometer-aws-bmkg)
 - [BAB IV: SPESIFIKASI KAMUS DATA & KEANDALAN SISTEM](#bab-iv-spesifikasi-kamus-data--keandalan-sistem)
   - [4.1 Kamus Data 17 Kolom Telemetri Website & Ekspor](#41-kamus-data-17-kolom-telemetri-website--ekspor)
   - [4.2 Fitur Keandalan Aplikasi: Error Boundary & Simulasi 24 Jam](#42-fitur-keandalan-aplikasi-error-boundary--simulasi-24-jam)
-- [BAB V: PANDUAN INSTALASI LOKAL, KONFIGURASI CLOUD, & DEPLOYMENT](#bab-v-panduan-instalasi-lokal-konfigurasi-cloud--deployment)
+- [BAB V: PANDUAN INSTALASI LOKAL & DEPLOYMENT CLOUD](#bab-v-panduan-instalasi-lokal--deployment-cloud)
   - [5.1 Prasyarat & Menjalankan Server Pengembangan Lokal (Vite)](#51-prasyarat--menjalankan-server-pengembangan-lokal-vite)
-  - [5.2 Konfigurasi Server Jembatan Google Earth Engine Lokal (Opsional)](#52-konfigurasi-server-jembatan-google-earth-engine-lokal-opsional)
-  - [5.3 Setup Otomatisasi Cloud GitHub Actions & Repository Secret](#53-setup-otomatisasi-cloud-github-actions--repository-secret)
-  - [5.4 Penerbitan Produksi Otomatis ke Hosting Vercel](#54-penerbitan-produksi-ke-hosting-vercel)
+  - [5.2 Penerbitan Produksi Otomatis ke Hosting Vercel](#52-penerbitan-produksi-otomatis-ke-hosting-vercel)
 - [BAB VI: PEMELIHARAAN & PANDUAN PEMECAHAN MASALAH](#bab-vi-pemeliharaan--panduan-pemecahan-masalah)
   - [6.1 Pemecahan Masalah Komunikasi Google Sheets & Telemetri](#61-pemecahan-masalah-komunikasi-google-sheets--telemetri)
-  - [6.2 Pemecahan Masalah Modul ERA5-Land, AWS, & Ekspor Berkas](#62-pemecahan-masalah-modul-era5-land-aws--ekspor-berkas)
+  - [6.2 Pemecahan Masalah Modul Komparasi AWS & Ekspor Berkas](#62-pemecahan-masalah-modul-komparasi-aws--ekspor-berkas)
 - [BAB VII: PENUTUP & REFERENSI KODE SUMBER](#bab-vii-penutup--referensi-kode-sumber)
   - [7.1 Informasi Tim Pengembang & Institusi](#71-informasi-tim-pengembang--institusi)
   - [7.2 Daftar Tautan Produksi & Modul Kode Sumber](#72-daftar-tautan-produksi--modul-kode-sumber)
@@ -86,7 +83,7 @@ Diharapkan buku panduan ini dapat membantu teknisi IT, pengamat cuaca (PMG), mah
 ### Daftar Gambar
 * **Gambar 1.1**: Arsitektur Aliran Data Website *End-to-End*
 * **Gambar 2.1**: Diagram Sequence Komunikasi Request–Response Website dengan Google Sheets
-* **Gambar 3.1**: Alur Otomatisasi Cloud GitHub Actions & Sinkronisasi Satelit ERA5-Land
+* **Gambar 3.1**: Alur Penyelarasan Data Pyranometer AWS BMKG & Google Sheets (`AUTO_AWS`)
 
 ### Daftar Tabel
 * **Tabel 1.1**: Tumpukan Teknologi Aktif Website (`solar energi dash`)
@@ -96,7 +93,7 @@ Diharapkan buku panduan ini dapat membantu teknisi IT, pengamat cuaca (PMG), mah
 * **Tabel 3.2**: Ringkasan Spesifikasi Tujuh Grafik Interaktif Apache ECharts (Tab 1)
 * **Tabel 4.1**: Kamus Data 17 Kolom Telemetri Website, Alias Google Sheets, dan Ekspor CSV/XLSX
 * **Tabel 6.1**: Panduan Pemecahan Masalah Komunikasi Google Sheets & Data Telemetri
-* **Tabel 6.2**: Panduan Pemecahan Masalah Modul Komparasi ERA5-Land, AWS, & Ekspor Berkas
+* **Tabel 6.2**: Panduan Pemecahan Masalah Modul Komparasi AWS & Ekspor Berkas
 
 ---
 
@@ -112,21 +109,18 @@ Diharapkan buku panduan ini dapat membantu teknisi IT, pengamat cuaca (PMG), mah
 | **UTC** | *Coordinated Universal Time* (standar waktu internasional baku acuan meteorologi dunia / WMO dan stempel waktu mentah ESP32) |
 | **Polling** | Mekanisme penarikan data berkala di latar belakang setiap interval tertentu (10 detik pada website ini) |
 | **Fallback Mock** | Mode cadangan otomatis yang menghasilkan data simulasi realistis agar antarmuka tetap berfungsi saat koneksi cloud terputus |
-| **ERA5-Land** | Dataset reanalisis iklim daratan global resolusi tinggi (9 km) dari ECMWF yang diakses melalui Google Earth Engine |
-| **SSRD** | *Surface Solar Radiation Downwards* (parameter akumulasi radiasi gelombang pendek matahari permukaan dalam satuan J/m² per jam) |
-| **GEE** | *Google Earth Engine* (platform komputasi awan geospasial untuk mengekstrak deret waktu citra satelit) |
 | **AWS** | *Automatic Weather Station* (stasiun cuaca otomatis standar operasional BMKG yang dilengkapi sensor pyranometer) |
-| **CI/CD** | *Continuous Integration / Continuous Deployment* (otomatisasi alur kerja cloud via GitHub Actions dan Vercel) |
-| **Pearson `r` & `R²`** | Koefisien korelasi linier (`r`) dan koefisien determinasi (`R²`) untuk mengevaluasi kesesuaian daya panel surya terhadap radiasi acuan |
+| **Pyranometer** | Instrumen sensor radiasi surya permukaan standar meteorologi (satuan fluks `W/m²`) |
+| **Pearson `r` & `R²`** | Koefisien korelasi linier (`r`) dan koefisien determinasi (`R²`) untuk mengevaluasi kesesuaian daya panel surya terhadap radiasi pyranometer AWS |
 
 ---
 
 # BAB I: PENDAHULUAN & ARSITEKTUR SISTEM WEBSITE
 
 ### 1.1 Latar Belakang & Peran Website dalam Ekosistem Sistem
-Website **Solar Energy Monitoring System** (`solar energi dash`) berfungsi sebagai pusat pemantauan waktu nyata (*real-time telemetry*), manajemen arsip data historis, dan platform analisis komparasi ilmiah bagi sistem akuisisi data energi surya berbasis mikrokontroler ESP32 di Taman Alat Stasiun Meteorologi BMKG Cilacap.
+Website **Solar Energy Monitoring System** (`solar energi dash`) berfungsi sebagai pusat pemantauan waktu nyata (*real-time telemetry*), manajemen arsip data historis, dan platform validasi lapangan terhadap sensor radiasi **Pyranometer AWS BMKG** bagi sistem akuisisi data energi surya berbasis mikrokontroler ESP32 di Taman Alat Stasiun Meteorologi BMKG Cilacap.
 
-Berbeda dari dasbor konvensional yang membutuhkan server backend khusus berbiaya tinggi untuk sekadar membaca basis data, website ini dirancang dengan arsitektur **Serverless Client-Side SPA** yang langsung di-host secara statis di Vercel. Seluruh proses penarikan data telemetri dari Google Sheets, konversi zona waktu internasional ke lokal, agregasi energi harian/mingguan/bulanan, pemrosesan grafik interaktif, hingga analisis regresi statistik terhadap data satelit dan pyranometer AWS dijalankan secara langsung dan cepat di peramban pengguna (laptop, komputer ruang observasi, tablet, maupun smartphone).
+Berbeda dari dasbor konvensional yang membutuhkan server backend khusus berbiaya tinggi untuk sekadar membaca basis data, website ini dirancang dengan arsitektur **Serverless Client-Side SPA** yang langsung di-host secara statis di Vercel. Seluruh proses penarikan data telemetri dari Google Sheets, konversi zona waktu internasional ke lokal, agregasi energi harian/mingguan/bulanan, pemrosesan grafik interaktif, hingga analisis regresi statistik terhadap data pyranometer AWS dijalankan secara langsung dan cepat di peramban pengguna (laptop, komputer ruang observasi, tablet, maupun smartphone).
 
 ---
 
@@ -137,81 +131,70 @@ Berdasarkan manifes dependensi `package.json`, konfigurasi bundler `vite.config.
 
 | Lapisan Sistem | Teknologi & Versi | Peran & Keterangan Teknis |
 |---|---|---|
-| **Antarmuka (UI Framework)** | React `^18.2.0` | Mengelola state aplikasi 4-tab, siklus hidup polling, memoization (`useMemo`), dan komponen UI modular. |
+| **Antarmuka (UI Framework)** | React `^18.2.0` | Mengelola state aplikasi 3-tab, siklus hidup polling 10 detik, memoization (`useMemo`), dan komponen UI modular. |
 | **Bundler & Dev Server** | Vite `^5.1.6` | Menyediakan server pengembangan cepat di `http://localhost:3000` (`vite.config.js`) dan kompilasi paket produksi ke direktori `dist/`. |
-| **Mesin Grafik** | Apache ECharts `^5.5.0` & `echarts-for-react ^3.0.2` | Merender 7 grafik dashboard utama serta kurva komparasi dan diagram pencar (*scatter plot*) pada modul ERA5 & AWS dengan akselerasi Canvas. |
+| **Mesin Grafik** | Apache ECharts `^5.5.0` & `echarts-for-react ^3.0.2` | Merender 7 grafik dashboard utama serta kurva komparasi dan diagram pencar (*scatter plot*) pada modul AWS dengan akselerasi Canvas. |
 | **Styling & Ikon** | Tailwind CSS `^3.4.1` & Lucide React `^0.344.0` | Styling berbasis utility class responsif dengan font `Inter` dan `JetBrains Mono` (`index.html`). |
-| **Pemrosesan Data Klien** | PapaParse `^5.4.1` & SheetJS `xlsx ^0.18.5` | PapaParse membaca CSV Google Sheets dan ERA5-Land; SheetJS membaca berkas `.xlsx`/`.xls` AWS serta mengekspor laporan Excel `.xlsx`. |
-| **Layanan Bridge Satelit** | Python + Flask + `earthengine-api` (`server_gee.py`) | Layanan REST API lokal opsional (port `5055`) untuk penarikan langsung citra `ECMWF/ERA5_LAND/HOURLY` dari GEE dan sinkronisasi latar belakang tiap 15 menit. |
-| **Otomasi Cloud Data Satelit** | GitHub Actions (`.github/workflows/sync_era5.yml`) | Menjalankan `scripts/sync_era5_cloud.py` setiap hari pukul **03.00 WIB** (20.00 UTC) guna memperbarui cache publik `public/era5_cilacap_latest.csv`. |
+| **Pemrosesan Data Klien** | PapaParse `^5.4.1` & SheetJS `xlsx ^0.18.5` | PapaParse membaca CSV Google Sheets dan CSV AWS; SheetJS membaca berkas `.xlsx`/`.xls` AWS serta mengekspor laporan Excel `.xlsx`. |
 | **Cloud Hosting & Routing** | Vercel (`vercel.json`) | Otomatis membangun aplikasi Vite (`npx vite build`) dan menerapkan aturan *SPA rewrite* (`/(.*) -> /index.html`). |
 
 > [!NOTE]
-> Di dalam direktori root proyek masih terdapat beberapa berkas kerangka awal berbasis PHP/Laravel (`composer.json`, `routes/web.php`, `config/sheets.php`, `app/Http/Controllers/`, `resources/views/`, dan `.env.example`). Berkas-berkas tersebut merupakan sisa struktur awal sebelum migrasi penuh ke React Vite SPA dan **tidak dieksekusi** baik saat pengembangan lokal (`npm run dev`) maupun pada deployment produksi Vercel.
+> Berkas kerangka awal berbasis PHP/Laravel (`composer.json`, `routes/web.php`, `config/sheets.php`, `app/Http/Controllers/`, `.env.example`) maupun modul arsip ERA5/GEE (`Era5ComparisonPage.jsx`, `era5Service.js`, `server_gee.py`) masih tersimpan sebagai arsip di direktori proyek, namun **tidak di-import dan tidak dieksekusi** dalam aplikasi web aktif maupun hasil build produksi Vite (`dist/`).
 
 ---
 
 ### 1.3 Arsitektur Aliran Data Website End-to-End
-Website mengintegrasikan tiga sumber data utama: (1) **Google Sheets** untuk telemetri lapangan ESP32 setiap 10 menit, (2) **Google Earth Engine / Cache GitHub Actions** untuk radiasi satelit ERA5-Land per jam, dan (3) **Data Pyranometer AWS BMKG** untuk validasi lapangan resolusi tinggi. Alur data dari hulu hingga tampilan peramban ditunjukkan pada **Gambar 1.1**.
+Website mengintegrasikan dua aliran data aktif: (1) **Google Sheets** untuk telemetri lapangan ESP32 setiap 10 menit, dan (2) **Data Pyranometer AWS BMKG** untuk kalibrasi silang serta validasi lapangan resolusi 10 menit/per jam. Alur data dari hulu hingga antarmuka 3-tab ditunjukkan pada **Gambar 1.1**.
 
 ```mermaid
 flowchart TD
     ESP["<b>1. Akuisisi Lapangan ESP32</b><br>Sensor PV & Aki (INA226), Lux (BH1750), RTC<br>Kirim HTTP POST tiap 10 menit ke Google Apps Script"]
     GS["<b>2. Cloud Database Google Sheets</b><br>Tab bulanan berformat Log_YYYY_MM<br>Izin baca publik: Anyone with the link can view"]
-    
+
     ESP ==> GS
 
     GS -->|"GViz / Export CSV (Polling 10 dtk)"| SOLAR_SVC["<b>3A. solarService.js</b><br>PapaParse, Konversi UTC ke WIB,<br>Validasi Bulan & Cache Multi-Sheet"]
-    GEE_CLOUD["<b>3B. Pipeline Satelit ERA5-Land</b><br>GitHub Actions 03:00 WIB -> era5_cilacap_latest.csv<br>atau Bridge Lokal server_gee.py (Port 5055)"] --> ERA5_SVC["<b>era5Service.js</b><br>Konversi SSRD & Time-Shift T-1"]
-    AWS_FILE["<b>3C. Berkas Pyranometer AWS BMKG</b><br>Auto-Load Sampel .xlsx atau Upload .xlsx/.csv"] --> AWS_SVC["<b>awsService.js</b><br>Penyelarasan 10 Menit / Per Jam"]
+    AWS_FILE["<b>3B. Berkas Pyranometer AWS BMKG</b><br>Auto-Load Sampel .xlsx atau Upload .xlsx/.csv"] --> AWS_SVC["<b>awsService.js</b><br>Penyelarasan 10 Menit Presisi / Per Jam"]
 
     MOCK["<b>Fallback Mock Generator</b><br>Simulasi 06:00-18:00 WIB<br>(Aktif otomatis jika offline/privat)"]
     SOLAR_SVC -.->|"Jika semua URL gagal"| MOCK
 
-    APP["<b>4. Antarmuka Utama React SPA (src/App.jsx)</b><br>Header Jam Kembar WIB & UTC + Sticky 4-Tab Navigation"]
+    APP["<b>4. Antarmuka Utama React SPA (src/App.jsx)</b><br>Header Jam Kembar WIB & UTC + Sticky 3-Tab Navigation"]
     SOLAR_SVC --> APP
     MOCK -.-> APP
-    ERA5_SVC --> APP
     AWS_SVC --> APP
 
-    T1["<b>Tab 1: Dashboard</b><br>Diagnostik, 4 Kartu, 7 Grafik"]
+    T1["<b>Tab 1: Dashboard</b><br>Diagnostik, 4 Kartu, 7 Grafik ECharts"]
     T2["<b>Tab 2: Data Energi</b><br>Tabel 17 Kolom & Ekspor CSV/XLSX"]
-    T3["<b>Tab 3: Komparasi ERA5</b><br>Pearson r, R², Regresi, Scatter"]
-    T4["<b>Tab 4: Komparasi AWS</b><br>Validasi Pyranometer Lapangan"]
+    T3["<b>Tab 3: Komparasi AWS</b><br>Validasi Pyranometer (Pearson r & R²)"]
 
     APP --> T1
     APP --> T2
     APP --> T3
-    APP --> T4
 ```
 *Gambar 1.1: Arsitektur Aliran Data Website End-to-End*
 
 ---
 
 ### 1.4 Peta Struktur Direktori & Berkas Sumber Utama
-Untuk memudahkan penelusuran dan pemeliharaan kode, seluruh berkas penting dalam direktori proyek dipetakan pada **Tabel 1.2**.
+Untuk memudahkan penelusuran dan pemeliharaan kode aktif website, berkas-berkas utama dipetakan pada **Tabel 1.2**.
 
 *Tabel 1.2: Peta Struktur Direktori dan Berkas Sumber Proyek Website*
 
 | Path Berkas / Direktori | Kategori | Fungsi Spesifik |
 |---|---|---|
-| `src/App.jsx` | Core UI | Shell utama aplikasi, pengelola state global, polling 10 detik, toast notifikasi, dan router 4 tab. |
+| `src/App.jsx` | Core UI | Shell utama aplikasi, pengelola state global, polling 10 detik, toast notifikasi, dan router **3 tab** (`Dashboard`, `Data Energi`, `Komparasi AWS`). |
 | `src/services/solarService.js` | Service Layer | Klien komunikasi Google Sheets, parser CSV, konversi UTC–WIB, kalkulasi diagnostik/energi/sunshine, dan mock generator. |
-| `src/services/era5Service.js` | Service Layer | Parser CSV ERA5, penyelarasan per jam & `timeShiftHour`, statistik regresi/Pearson, dan klien HTTP `server_gee.py`. |
-| `src/services/awsService.js` | Service Layer | Parser berkas Excel/CSV AWS BMKG, agregator 10-menit/hourly, dan statistik komparasi pyranometer. |
-| `src/utils/csvExporter.js` | Utility | Eksportir tabel Data Energi (CSV & XLSX dalam WIB/UTC) dan hasil komparasi ERA5 (CSV & XLSX). |
+| `src/services/awsService.js` | Service Layer | Parser berkas Excel/CSV AWS BMKG, agregator 10-menit presisi/per jam, dan statistik komparasi pyranometer. |
+| `src/utils/csvExporter.js` | Utility | Eksportir tabel Data Energi ke format **CSV** dan **Excel (.xlsx)** dalam pilihan zona waktu **WIB** atau **UTC**. |
 | `src/components/RealTimeClock.jsx` | Header UI | Widget jam digital waktu nyata WIB dan UTC yang diperbarui setiap 1 detik. |
 | `src/components/DiagnosticPanel.jsx` | Tab 1 UI | Panel diagnostik 6 kotak kesehatan mikrokontroler + stempel waktu log terakhir. |
 | `src/components/SummaryCards.jsx` | Tab 1 UI | Empat kartu metrik ringkasan (Panel Surya, Baterai, Akumulasi Energi, dan Lama Penyinaran). |
 | `src/components/*EChart*.jsx` & `DeltaWh10mChart.jsx` | Tab 1 UI | Tujuh komponen grafik interaktif berbasis Apache ECharts. |
 | `src/components/DataTable.jsx` | Tab 2 UI | Tabel riwayat 17 kolom, pencarian, filter tanggal, pengurutan, paginasi, dan menu ekspor. |
-| `src/components/Era5ComparisonPage.jsx` | Tab 3 UI | Antarmuka lengkap komparasi ERA5-Land, GEE sync, dan sub-komponen chart/scatter/tabel. |
-| `src/components/AwsComparisonPage.jsx` | Tab 4 UI | Antarmuka komparasi AWS pyranometer dan sub-komponen chart/scatter/tabel. |
-| `src/components/ErrorBoundary.jsx` | Reliability | Penangkap error rendering React untuk menjaga Tab ERA5 dan AWS tidak menyebabkan layar putih. |
-| `public/era5_cilacap_latest.csv` | Public Cache | Berkas CSV satelit ERA5-Land terbaru agar seluruh perangkat langsung mendapat data tanpa server lokal. |
-| `public/5_6289397078577652653.xlsx` | Public Sample | Berkas sampel data pyranometer AWS Stamet BMKG Cilacap yang dimuat otomatis di Tab 4. |
-| `scripts/sync_era5_cloud.py` & `.github/workflows/sync_era5.yml` | Cloud Automation | Skrip Python & jadwal cron GitHub Actions harian (03.00 WIB) untuk pembaruan otomatis CSV ERA5. |
-| `server_gee.py` | Local Bridge | Server Flask lokal opsional (port `5055`) untuk penarikan data ERA5 secara *live* dari Google Earth Engine. |
+| `src/components/AwsComparisonPage.jsx` | Tab 3 UI | Antarmuka komparasi AWS pyranometer lengkap dengan sub-komponen chart, scatter plot, dan tabel evaluasi. |
+| `src/components/ErrorBoundary.jsx` | Reliability | Penangkap error rendering React untuk menjaga halaman Komparasi AWS tetap stabil jika terjadi kendala parsing berkas. |
+| `public/5_6289397078577652653.xlsx` | Public Sample | Berkas sampel data pyranometer AWS Stamet BMKG Cilacap yang dimuat otomatis di Tab 3 (`Komparasi AWS`). |
 
 ---
 
@@ -240,7 +223,7 @@ Di dalam `src/services/solarService.js`, website menyimpan daftar ID Google Spre
 
 **Struktur Tab Bulanan (`Log_YYYY_MM`):**
 * Perangkat ESP32 (melalui Google Apps Script Webhook) menyimpan rekaman ke lembar kerja (*worksheet/tab*) yang dikelompokkan per bulan kalender dengan format nama baku **`Log_YYYY_MM`** (misalnya `Log_2026_09`, `Log_2026_10`, `Log_2026_11`).
-* Fungsi `getAvailableSheetOptions()` pada `solarService.js` secara statis menyediakan daftar pilihan dropdown dari **`Log_2026_08`** hingga **`Log_2027_09`**, ditambah opsi teratas **`AUTO`** (*Sheet Otomatis (Bulan Ini)*).
+* Fungsi `getAvailableSheetOptions()` pada `solarService.js` menyediakan daftar pilihan dropdown dari **`Log_2026_08`** hingga **`Log_2027_09`**, ditambah opsi teratas **`AUTO`** (*Sheet Otomatis (Bulan Ini)*).
 
 ---
 
@@ -251,7 +234,7 @@ Fungsi utama penarik data adalah `fetchSolarLogs(selectedSheet = 'AUTO')`. Peril
 
 | Aspek Mekanisme | Mode `AUTO` (`selectedSheet === 'AUTO'`) | Mode Sheet Spesifik (contoh: `'Log_2026_10'`) |
 |---|---|---|
-| **Kandidat Sheet (`sheetCandidates`)** | Dihasilkan dinamis berdasarkan tanggal UTC saat ini:<br>1. `Log_${yyyy}_${mm}` (bulan berjalan)<br>2. `Log_2026_11`<br>3. `Log_2026_10`<br>4. `Log_2026_09`<br>5. `dummy_solar_data`<br>6. `Sheet1` | Hanya berisi `[selectedSheet]` (satu tab spesifik yang dipilih pengguna atau diminta oleh modul komparasi). |
+| **Kandidat Sheet (`sheetCandidates`)** | Dihasilkan dinamis berdasarkan tanggal UTC saat ini:<br>1. `Log_${yyyy}_${mm}` (bulan berjalan)<br>2. `Log_2026_11`<br>3. `Log_2026_10`<br>4. `Log_2026_09`<br>5. `dummy_solar_data`<br>6. `Sheet1` | Hanya berisi `[selectedSheet]` (satu tab spesifik yang dipilih pengguna atau diminta oleh Tab Komparasi AWS). |
 | **Daftar Endpoint URL yang Dicoba** | 1. `/gviz/tq?tqx=out:csv&sheet=<nama>`<br>2. `/export?format=csv&sheet=<nama>`<br>3. `/gviz/tq?tqx=out:csv` *(fallback tab pertama)*<br>4. `/export?format=csv` *(fallback tab pertama)* | 1. `/gviz/tq?tqx=out:csv&sheet=<nama>`<br>2. `/gviz/tq?tqx=out:csv&tq=select%20*&sheet=<nama>` |
 | **Kebijakan Fallback Tab Pertama** | Diizinkan sebagai upaya terakhir agar pengguna tetap mendapat data live terbaru jika tab bulan berjalan belum terisi. | **Dilarang keras**. URL tanpa `&sheet=` sengaja tidak dicoba karena Google Sheets akan diam-diam mengirim tab pertama (*default*) saat nama tab tidak ada. |
 | **Pengaturan Cache HTTP** | `fetch(url, { cache: 'no-cache' })` untuk memaksa pembaruan segar. | `fetch(url, { cache: 'no-cache' })` untuk memaksa pembaruan segar. |
@@ -342,13 +325,12 @@ Seluruh rekaman di Google Sheets dan kartu MicroSD ESP32 diindeks dalam standar 
 Untuk menjaga kelancaran interaksi sekaligus menjamin keaktualan data, website menerapkan empat mekanisme orkestrasi berikut:
 
 1. **Auto-Polling Latar Belakang 10 Detik (`src/App.jsx`)**:
-   * Saat `autoRefresh` aktif (`true`), `useEffect` menjalankan `setInterval` setiap **10.000 ms (10 detik)** memanggil `loadData(true, selectedSheet)` tanpa memunculkan spinner loading (*silent refresh*).
-   * **Pengecualian Cerdas Tab ERA5**: Saat pengguna membuka Tab 3 (**`activeTab === 'era5'`**), timer polling otomatis dijeda sementara agar pembaruan state tidak me-reset posisi *zoom* atau filter lini masa analisis satelit.
+   * Saat `autoRefresh` aktif (`true`), `useEffect` menjalankan `setInterval` setiap **10.000 ms (10 detik)** memanggil `loadData(true, selectedSheet)` secara senyap tanpa memunculkan spinner loading (*silent refresh*).
 2. **Deteksi Data Baru & Toast Notifikasi**:
    * `App.jsx` menyimpan stempel waktu baris terakhir sebelumnya di `prevLastTimestamp.current`.
    * Ketika hasil fetch berikutnya memiliki timestamp terbaru yang berbeda dari sebelumnya, state `newDataNotice` diaktifkan selama **4 detik** untuk menampilkan pop-up animasi **"Data Baru Terdeteksi!"** di sudut kanan bawah layar.
 3. **Cache Multi-Sheet di Memori (`fetchSolarLogsForSheets`)**:
-   * Tab *Komparasi ERA5* dan *Komparasi AWS* sering kali perlu menggabungkan data dari beberapa sheet bulanan sekaligus (misalnya ketika berkas referensi mencakup Oktober dan November).
+   * Tab *Komparasi AWS* sering kali perlu menggabungkan data dari beberapa sheet bulanan sekaligus (misalnya ketika berkas pyranometer mencakup rentang lintas bulan).
    * Fungsi `fetchSolarLogsForSheets(sheetNames, forceRefresh)` mengeksekusi `fetchSolarLogs` secara paralel (`Promise.all`), menyimpan hasil sheet non-fallback ke `Map` memori `sheetLogsCache`, men-deduplikasi rekaman berdasarkan timestamp unik, lalu mengurutkannya secara kronologis.
 4. **Automatic Fallback Local Mock Generator (`generateMockLogs`)**:
    * Jika seluruh `SPREADSHEET_IDS` gagal dijangkau (misalnya peramban offline atau izin sheet berubah privat), `fetchSolarLogs` otomatis menghasilkan dataset tiruan interval 10 menit khusus jam penyinaran matahari (**06:00–18:00 WIB**, mulai 1 Agustus 2026 hingga waktu saat ini) mengikuti kurva sinusoidal realistis lengkap dengan fluktuasi Lux (puncak ~85.000 lx), Wh harian, suhu, heap, RSSI, dan PWM dump load.
@@ -356,7 +338,7 @@ Untuk menjaga kelancaran interaksi sekaligus menjamin keaktualan data, website m
 
 ---
 
-# BAB III: PANDUAN PENGOPERASIAN ANTARMUKA 4-TAB WEBSITE
+# BAB III: PANDUAN PENGOPERASIAN ANTARMUKA 3-TAB WEBSITE
 
 ### 3.1 Header Global, Widget Jam Kembar Real-Time, & Bilah Navigasi Sticky
 Bagian paling atas antarmuka (`App.jsx`) selalu menampilkan kontrol global operasional:
@@ -367,7 +349,7 @@ Bagian paling atas antarmuka (`App.jsx`) selalu menampilkan kontrol global opera
   - Hijau **`Sheets Live (<ActiveSheet>)`**: Terhubung langsung ke Google Sheets.
   - Oranye **`Mock Data Active`**: Mode simulasi cadangan aktif (arahkan kursor untuk melihat pesan penyebab error).
 * **Tombol Manual Refresh**: Ikon putar di ujung kanan untuk memicu penarikan data Google Sheets saat itu juga.
-* **Sticky Navigation Tab Bar**: Bilah tab melayang (`Dashboard`, `Data Energi` beserta badge jumlah total entri `logs.length`, `Komparasi ERA5`, dan `Komparasi AWS`) yang tetap menempel di atas viewport saat halaman digulir. Catatan: mengklik tab `Dashboard` otomatis menyetel pilihan sheet kembali ke `AUTO`.
+* **Sticky Navigation Tab Bar**: Bilah tab melayang berisi **3 Tab Utama**: **Dashboard**, **Data Energi** (disertai badge jumlah total entri `logs.length`), dan **Komparasi AWS** yang tetap menempel di atas viewport saat halaman digulir. Catatan: mengklik tab `Dashboard` otomatis menyetel pilihan sheet kembali ke `AUTO`.
 
 ---
 
@@ -378,7 +360,7 @@ Komponen `DiagnosticPanel.jsx` menerima hasil kalkulasi dari fungsi `calculateDi
 
 | Kartu Diagnostik | Sumber Field | Aturan Logika & Ambang Batas |
 |---|---|---|
-| **Status Device** | `timestamp` & jam WIB saat ini | - **`ONLINE`** (*Aktif Transmisi*, hijau): Jam saat ini `06:00–17:59 WIB`, log terakhir juga pada jam siang, dan selisih waktu log terakhir `<= 30 menit`.<br>- **`STANDBY (SLEEP)`** (*Non-Aktif Malam Hari*, indigo): Jam saat ini `18:00–05:59 WIB` atau log terakhir tercatat pada jam malam (perangkat memang masuk mode tidur hemat daya saat tidak ada matahari).<br>- **`OFFLINE`** (*Gangguan Transmisi Siang*, merah): Jam siang hari tetapi selisih log terakhir `> 30 menit`. |
+| **Status Device** | `timestamp` & jam WIB saat ini | - **`ONLINE`** (*Aktif Transmisi*, hijau): Jam saat ini `06:00–17:59 WIB`, log terakhir juga pada jam siang, dan selisih waktu log terakhir `<= 30 menit`.<br>- **`STANDBY (SLEEP)`** (*Non-Aktif Malam Hari*, indigo): Jam saat ini `18:00–05:59 WIB` atau log terakhir tercatat pada jam malam (perangkat masuk mode tidur hemat daya saat tidak ada matahari).<br>- **`OFFLINE`** (*Gangguan Transmisi Siang*, merah): Jam siang hari tetapi selisih log terakhir `> 30 menit`. |
 | **Uptime** | `uptime_sec` | Dikonversi fungsi `formatUptime()` ke format `X Hari, Y Jam, Z Mnt`. |
 | **Suhu Device** | `esp_temp` (°C) | - `NORMAL`: `<= 40 °C`<br>- `WARM`: `> 40 °C` s.d. `50 °C`<br>- `HIGH`: `> 50 °C` |
 | **Free Memory** | `free_heap` | Sisa RAM dinamis mikrokontroler dikonversi ke kilobyte (`(free_heap / 1024).toFixed(1)` KB). |
@@ -445,47 +427,28 @@ Komponen `DataTable.jsx` menampilkan basis data historis lengkap dalam tabel ter
 
 ---
 
-### 3.6 Tab 3: Komparasi Satelit ERA5-Land ECMWF & Integrasi Google Earth Engine
-Tab ketiga (`Era5ComparisonPage.jsx` + `era5Service.js`) memvalidasi luaran panel surya lapangan terhadap data radiasi permukaan dataset **`ECMWF/ERA5_LAND/HOURLY`** (variabel `surface_solar_radiation_downwards_hourly`, koordinat Stamet BMKG Cilacap `-7.7187090, 109.0146142`).
-
-* **Konversi Fisika Satuan Satelit**:
-  Dataset ERA5-Land menyimpan integral energi radiasi per jam dalam satuan `J/m²`. Sistem mengonversinya menjadi fluks daya radiasi rata-rata per jam (`W/m²`) dan energi (`kWh/m²`):
-  ```text
-  Flux Radiasi (W/m²)   = Radiasi Akumulasi (J/m²) / 3600 detik   [dibatasi maks fisik 1400 W/m²]
-  Energi Radiasi (kWh/m²) = Flux Radiasi (W/m²) / 1000
-  ```
-* **Mekanisme Sumber Data & Otomasi Cloud Tanpa Server Lokal**:
-  1. **Otomasi Cloud GitHub Actions + Cache Publik (`public/era5_cilacap_latest.csv`)**: Website langsung memuat data ERA5 terbaru dari cache publik saat dibuka di perangkat apa pun (HP/tablet/laptop) tanpa mengharuskan laptop kantor menyala. Alur otomasi cloud ditunjukkan pada **Gambar 3.1**.
-  2. **Bridge GEE Lokal Opsional (`server_gee.py`)**: Saat dijalankan lokal di port `5055`, website terhubung ke endpoint `/api/status`, `/api/era5`, `/api/era5/sync`, dan `/api/era5/status` serta menampilkan tombol sinkronisasi *live* langsung dari GEE.
-  3. **Upload Manual CSV**: Mendukung unggah berkas CSV ekspor langsung dari Google Earth Engine Code Editor maupun CSV sensor pembanding kustom.
+### 3.6 Tab 3: Komparasi Sensor Radiasi Pyranometer AWS BMKG
+Tab ketiga (`AwsComparisonPage.jsx` + `awsService.js`) digunakan untuk validasi lapangan dan kalibrasi silang antara luaran panel surya logger terhadap instrumen sensor radiasi pyranometer baku stasiun cuaca otomatis (**AWS BMKG**).
 
 ```mermaid
 flowchart TD
-    GEE["<b>1. Google Earth Engine</b><br>Dataset ECMWF/ERA5_LAND/HOURLY<br>Variabel SSRD (J/m² per jam)"]
-    GHA["<b>2. Otomasi GitHub Actions (.github/workflows/sync_era5.yml)</b><br>Jadwal Cron Harian 03:00 WIB (20:00 UTC) / Trigger Manual<br>Jalankan scripts/sync_era5_cloud.py via Secret GEE_SERVICE_ACCOUNT_KEY"]
-    CSV["<b>3. Pembaruan Cache CSV & Push Git</b><br>Timpa public/era5_cilacap_latest.csv<br>Auto-Commit & Push ke Branch main"]
-    VERCEL["<b>4. Auto-Deploy Hosting Vercel</b><br>Bangun ulang dan terbitkan ke CDN global secara otomatis"]
-    UI["<b>5. Tab 3 Dashboard (Semua Perangkat)</b><br>Grafik Komparasi, Korelasi r & R², Scatter Plot, & Time-Shift T-1"]
+    AWS["<b>1. Sumber Data Pyranometer AWS BMKG</b><br>Auto-Load Sampel (/5_6289397078577652653.xlsx)<br>atau Upload Manual (.xlsx, .xls, .csv)"]
+    PARSE["<b>2. Parsing & Deteksi Otomatis (awsService.js)</b><br>Deteksi Kolom Tanggal, sr_avg (W/m²), sr_max, Suhu, RH, Angin<br>Ekstrak Metadata Stasiun & Rentang Bulan (Log_YYYY_MM)"]
+    SYNC["<b>3. Sinkronisasi Otomatis Google Sheets (AUTO_AWS)</b><br>Panggil fetchSolarLogsForSheets() sesuai bulan pada berkas AWS"]
+    ALIGN["<b>4. Penyelarasan Data & Statistik</b><br>Pilih Resolusi: 10 Menit Presisi atau Per Jam (Hourly)<br>Hitung Pearson r, R², Nilai Puncak, & Skala 50 Wp vs 1 m²"]
+    VIEW["<b>5. Visualisasi 3 Mode Tab 3</b><br>Kurva Waktu Sumbu Ganda | Diagram Pencar Scatter | Tabel Evaluasi"]
 
-    GEE ==> GHA
-    GHA ==> CSV
-    CSV ==> VERCEL
-    VERCEL ==> UI
+    AWS ==> PARSE
+    PARSE ==> SYNC
+    SYNC ==> ALIGN
+    ALIGN ==> VIEW
 ```
-*Gambar 3.1: Alur Otomatisasi Cloud GitHub Actions & Sinkronisasi Satelit ERA5-Land*
+*Gambar 3.1: Alur Penyelarasan Data Pyranometer AWS BMKG & Google Sheets (`AUTO_AWS`)*
 
-* **Koreksi Penyelarasan Waktu Fisik (`timeShiftHour = -1`)**:
-  ECMWF ERA5-Land melabeli data akumulasi jam-jaman pada **akhir interval (`T_end`)**, sedangkan logger darat mengelompokkan pada **awal jam interval (`T_start`)**. Website menyediakan toggle antara **Awal Interval (Rekomendasi - Geser 1 Jam Kiri / `-1`)** yang menyelaraskan interval fisik `[T-1, T]` (terbukti menaikkan korelasi Pearson `r` hingga `0.96–0.97` pada data uji Cilacap) dan **Akhir Interval (Asli GEE / `0`)**.
-* **Analitik & Ekspor**: Menyediakan 3 sub-tab (*Kurva Waktu Komparasi* dengan opsi Skala Mandiri / Normalisasi % / Satu Sumbu, *Diagram Pencar Scatter* dengan regresi `y = mx + c`, dan *Tabel Evaluasi* lengkap dengan tombol **Export CSV** & **Export Excel XLSX**), kontrol periode (Harian, Mingguan, Bulanan, Semua), penskalaan panel (`50 Wp` vs `1 m²`), dan filter siang (`06:00–18:00 WIB`).
-
----
-
-### 3.7 Tab 4: Komparasi Sensor Radiasi Pyranometer AWS BMKG
-Tab keempat (`AwsComparisonPage.jsx` + `awsService.js`) digunakan untuk validasi lapangan dan kalibrasi silang terhadap pyranometer stasiun cuaca otomatis (**AWS BMKG**):
 * **Auto-Load Sampel & Multi-Format Upload**: Secara otomatis memuat `/5_6289397078577652653.xlsx` (*Sampel AWS Digi Stamet Cilacap*) saat dibuka, dan mendukung unggah berkas **Excel (`.xlsx`, `.xls`)** maupun **CSV (`.csv`)** dengan pendeteksian otomatis kolom tanggal (`tanggal`/`waktu`/`timestamp`/`datetime`/`time`), radiasi rata-rata (`sr_avg`/`sr`/`solar_radiation`/`radiasi`), suhu, kelembaban, dan metadata stasiun.
-* **Sinkronisasi Otomatis Sheet Logger (`AUTO_AWS`)**: Membaca bulan dari berkas AWS yang dimuat dan otomatis memanggil `fetchSolarLogsForSheets()` ke Google Sheets agar data sensor logger yang dicocokkan selalu berasal dari bulan yang sama.
+* **Sinkronisasi Otomatis Sheet Logger (`AUTO_AWS`)**: Membaca bulan dari berkas AWS yang dimuat dan otomatis memanggil `fetchSolarLogsForSheets()` ke Google Sheets agar data sensor logger yang dicocokkan selalu berasal dari bulan yang sama (atau memilih sheet secara manual).
 * **Resolusi Ganda**: Mendukung pencocokan **10 Menit Presisi** (slot 10 menit identik antara logger dan AWS) maupun **Per Jam (Hourly)**.
-* **Tampilan & Kontrol**: Menyediakan kartu statistik korelasi Pearson `r` & `R²`, 3 mode tampilan (*Kurva Komparasi*, *Diagram Pencar Scatter*, *Tabel Evaluasi*), filter Harian/Mingguan/Bulanan, pilihan zona waktu WIB/UTC, opsi siang/24 jam, serta penskalaan luas panel (`50 Wp` vs `1 m² / x4`).
+* **Tampilan & Kontrol**: Menyediakan kartu statistik korelasi Pearson `r` & `R²`, 3 mode tampilan (*Kurva Komparasi*, *Diagram Pencar Scatter*, *Tabel Evaluasi*), filter Harian/Mingguan/Bulanan, pilihan zona waktu WIB/UTC, opsi siang/24 jam, serta penskalaan luas panel (`50 Wp` fisik `0.25 m²` vs ekivalen `1 m²` / `×4`).
 
 ---
 
@@ -519,13 +482,13 @@ Setelah melalui normalisasi pada `solarService.js`, seluruh rekaman ditampilkan 
 ---
 
 ### 4.2 Fitur Keandalan Aplikasi: Error Boundary & Simulasi 24 Jam
-* **Isolasi Error Komponen (`ErrorBoundary.jsx`)**: Membungkus Tab `Komparasi ERA5` dan Tab `Komparasi AWS` di `App.jsx` agar kesalahan parsing berkas yang diunggah pengguna tidak merusak keseluruhan aplikasi; menampilkan pesan error dan tombol pemulihan instan **"Muat Ulang Halaman"**.
-* **Pemisahan Polling Latar Belakang**: Polling 10 detik berjalan hanya ketika dibutuhkan, tidak mengganggu interaksi grafik analitik pada Tab ERA5.
+* **Isolasi Error Komponen (`ErrorBoundary.jsx`)**: Membungkus Tab `Komparasi AWS` di `App.jsx` agar kesalahan parsing berkas yang diunggah pengguna tidak merusak keseluruhan aplikasi; menampilkan pesan error dan tombol pemulihan instan **"Muat Ulang Halaman"**.
+* **Pembaruan Latar Belakang 10 Detik**: Auto-polling aktif secara konsisten setiap 10 detik untuk menjaga seluruh metrik dan grafik tetap mutakhir.
 * **Resiliensi Offline (`generateMockLogs`)**: Website selalu dapat dibuka dan dievaluasi antarmukanya meskipun koneksi Google Sheets tidak tersedia.
 
 ---
 
-# BAB V: PANDUAN INSTALASI LOKAL, KONFIGURASI CLOUD, & DEPLOYMENT
+# BAB V: PANDUAN INSTALASI LOKAL & DEPLOYMENT CLOUD
 
 ### 5.1 Prasyarat & Menjalankan Server Pengembangan Lokal (Vite)
 Pastikan **Node.js (v18+)** dan **npm** telah terpasang di komputer:
@@ -545,36 +508,14 @@ npm run build
 
 ---
 
-### 5.2 Konfigurasi Server Jembatan Google Earth Engine Lokal (Opsional)
-Apabila operator ingin menarik data satelit ERA5-Land secara *live* langsung dari GEE API melalui komputer lokal:
-1. Pastikan **Python 3.10+** terpasang bersama paket `flask`, `flask-cors`, dan `earthengine-api`.
-2. Letakkan berkas kredensial *Service Account* Google Cloud bernama **`gee-key.json`** di root direktori proyek (`gee-key.json` sudah diabaikan oleh `.gitignore` agar tidak terunggah ke GitHub).
-3. Jalankan server jembatan pada port `5055`:
-```bash
-npm run gee-server
-# atau secara langsung:
-python server_gee.py
-```
-4. Endpoint API yang tersedia secara otomatis di `http://localhost:5055` (dapat diubah via environment variable `VITE_GEE_API_URL`): `/api/status`, `/api/era5`, `/api/era5/sync`, dan `/api/era5/status`.
-
----
-
-### 5.3 Setup Otomatisasi Cloud GitHub Actions & Repository Secret
-Agar file cache satelit `public/era5_cilacap_latest.csv` terbarui otomatis di cloud setiap hari pukul **03.00 WIB** tanpa komputer menyala:
-1. Buka repositori GitHub proyek (`Ngrproject/solar-energi-dashboard`).
-2. Masuk ke menu **Settings** &rarr; **Secrets and variables** &rarr; **Actions**.
-3. Klik **New repository secret**, isi **Name** dengan `GEE_SERVICE_ACCOUNT_KEY`, lalu salin seluruh isi JSON dari file `gee-key.json` ke kolom **Secret**.
-4. Alur kerja `.github/workflows/sync_era5.yml` akan otomatis berjalan sesuai jadwal cron `'0 20 * * *'` (20.00 UTC / 03.00 WIB) atau dapat dijalankan seketika via tab **Actions** &rarr; **Run workflow** (`workflow_dispatch`).
-
----
-
-### 5.4 Penerbitan Produksi Otomatis ke Hosting Vercel
+### 5.2 Penerbitan Produksi Otomatis ke Hosting Vercel
 Repositori GitHub terhubung ke platform **Vercel** menggunakan konfigurasi `vercel.json`:
+* **Framework**: `vite`
 * **Build Command**: `npx vite build`
 * **Output Directory**: `dist`
 * **SPA Rewrites**: Semua permintaan rute diarahkan ke `/index.html`.
 
-Setiap kali terjadi `git push` ke branch `main` (termasuk commit otomatis dari GitHub Actions saat memperbarui `public/era5_cilacap_latest.csv`), Vercel secara otomatis membangun ulang dan menerbitkan versi terbaru ke URL produksi `https://solar-energi-dashboard.vercel.app/` dalam hitungan detik.
+Setiap kali terjadi `git push` ke branch `main`, Vercel secara otomatis membangun ulang dan menerbitkan versi terbaru ke URL produksi `https://solar-energi-dashboard.vercel.app/` dalam hitungan detik.
 
 ---
 
@@ -595,17 +536,16 @@ Panduan diagnosis kendala yang berkaitan dengan pembacaan Google Sheets dan tamp
 
 ---
 
-### 6.2 Pemecahan Masalah Modul ERA5-Land, AWS, & Ekspor Berkas
-Panduan pemecahan masalah untuk modul analitik dan ekspor tercantum pada **Tabel 6.2**.
+### 6.2 Pemecahan Masalah Modul Komparasi AWS & Ekspor Berkas
+Panduan pemecahan masalah untuk modul komparasi AWS dan ekspor data tercantum pada **Tabel 6.2**.
 
-*Tabel 6.2: Panduan Pemecahan Masalah Modul Komparasi ERA5-Land, AWS, & Ekspor Berkas*
+*Tabel 6.2: Panduan Pemecahan Masalah Modul Komparasi AWS & Ekspor Berkas*
 
 | Gejala Masalah | Penyebab Teknis di Sistem | Langkah Perbaikan |
 |---|---|---|
-| **Data satelit ERA5 belum memuat tanggal terbaru di semua device** | Secret `GEE_SERVICE_ACCOUNT_KEY` belum dipasang di GitHub Actions atau belum waktunya jadwal cron 03.00 WIB. | 1. Pastikan secret `GEE_SERVICE_ACCOUNT_KEY` sudah diisi di Settings GitHub.<br>2. Jalankan workflow `Sinkronisasi Otomatis ERA5-Land (GEE)` secara manual dari menu GitHub Actions.<br>3. Atau unggah berkas CSV ekspor GEE melalui tab Upload Manual. |
-| **Kurva ERA5 tampak bergeser 1 jam terhadap puncak daya PV** | Konvensi stempel waktu ECMWF menggunakan akhir interval (`T_end`) sedangkan sensor darat menggunakan awal interval (`T_start`). | Pastikan pengaturan pergeseran waktu berada pada opsi **Awal Interval (Rekomendasi - Geser 1 Jam Kiri)** (`timeShiftHour = -1`). |
-| **Server GEE lokal gagal dihubungi (`Server GEE lokal offline`)** | `server_gee.py` belum dijalankan di port `5055` atau file `gee-key.json` belum ada. | Jalankan `npm run gee-server` secara lokal jika ingin mode *Live GEE*; jika tidak, website tetap berjalan normal menggunakan cache CSV cloud `public/era5_cilacap_latest.csv`. |
-| **Unggah berkas AWS BMKG gagal diproses (`awsService.js`)** | Berkas `.xlsx`/`.csv` tidak memuat kolom penanda waktu atau kolom radiasi pyranometer (`sr_avg`/`solar_radiation`/`radiasi`). | Pastikan baris pertama berkas berisi header kolom waktu (`Tanggal`/`Waktu`/`Timestamp`) dan radiasi (`sr_avg`/`Solar_Radiation`). |
+| **Unggah berkas AWS BMKG gagal diproses (`awsService.js`)** | Berkas `.xlsx`/`.xls`/`.csv` tidak memuat kolom penanda waktu atau kolom radiasi pyranometer (`sr_avg`/`solar_radiation`/`radiasi`). | Pastikan baris pertama berkas berisi header kolom waktu (`Tanggal`/`Waktu`/`Timestamp`) dan radiasi (`sr_avg`/`Solar_Radiation`). |
+| **Data sensor logger tidak muncul saat membandingkan bulan tertentu di Tab AWS** | Pilihan sheet otomatis (`AUTO_AWS`) tidak menemukan tab `Log_YYYY_MM` pada Google Sheets untuk bulan di berkas AWS. | 1. Pastikan sheet bulan bersangkutan sudah ada dan publik di Google Sheets.<br>2. Atau pilih sumber data sensor secara manual pada kontrol konfigurasi di halaman Tab 3 (`Komparasi AWS`). |
+| **Grafik komparasi AWS menampilkan `0` titik cocok** | Rentang tanggal di berkas AWS tidak beririsan dengan data logger Google Sheets, atau filter *Siang Saja* / tanggal tidak sesuai. | Periksa tanggal yang dipilih pada filter harian/mingguan/bulanan dan sesuaikan dengan tanggal yang tersedia pada berkas AWS maupun Google Sheets. |
 | **Tombol Export Data tidak menghasilkan berkas atau isi kosong** | Rentang tanggal filter (*Dari* s.d. *Sampai*) tidak mencakup entri aktif apa pun. | Tekan tombol **Reset** pada halaman Tab 2 (`Data Energi`) sebelum mengklik **Export Data**. |
 
 ---
@@ -622,12 +562,12 @@ Panduan pemecahan masalah untuk modul analitik dan ekspor tercantum pada **Tabel
 ### 7.2 Daftar Tautan Produksi & Modul Kode Sumber
 * **Website Produksi Live**: [https://solar-energi-dashboard.vercel.app/](https://solar-energi-dashboard.vercel.app/)
 * **Repositori GitHub**: `https://github.com/Ngrproject/solar-energi-dashboard`
-* **Komponen Utama & Layanan**:
+* **Komponen Utama & Layanan Aktif**:
   - [`src/App.jsx`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/src/App.jsx)
   - [`src/services/solarService.js`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/src/services/solarService.js)
-  - [`src/services/era5Service.js`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/src/services/era5Service.js)
   - [`src/services/awsService.js`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/src/services/awsService.js)
   - [`src/utils/csvExporter.js`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/src/utils/csvExporter.js)
-  - [`scripts/sync_era5_cloud.py`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/scripts/sync_era5_cloud.py)
-  - [`.github/workflows/sync_era5.yml`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/.github/workflows/sync_era5.yml)
-  - [`server_gee.py`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/server_gee.py)
+  - [`src/components/AwsComparisonPage.jsx`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/src/components/AwsComparisonPage.jsx)
+  - [`src/components/DataTable.jsx`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/src/components/DataTable.jsx)
+  - [`src/components/DiagnosticPanel.jsx`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/src/components/DiagnosticPanel.jsx)
+  - [`src/components/SummaryCards.jsx`](file:///d:/kulyeah/BMKG/solar%20energi%20dash/src/components/SummaryCards.jsx)

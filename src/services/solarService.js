@@ -595,6 +595,83 @@ export function formatUptime(uptimeSec) {
 }
 
 /**
+ * Parse SD card status string (e.g. "3715 MB", "OK", "FAIL") into storage bar metrics
+ * Default installed capacity is 4 GB (4096 MB)
+ */
+export function parseSdStorageInfo(rawStatus, defaultTotalGb = 4) {
+  const statusStr = String(rawStatus || 'OK').trim().toUpperCase();
+  const isError = statusStr.includes('FAIL') || statusStr.includes('ERROR');
+
+  if (isError) {
+    return {
+      raw: statusStr,
+      isError: true,
+      hasNumericSpace: false,
+      freeMb: 0,
+      totalMb: defaultTotalGb * 1024,
+      totalGb: defaultTotalGb,
+      usedMb: defaultTotalGb * 1024,
+      usedPercent: 100,
+      freeLabel: 'SD Card Error / Gagal',
+      detailTooltip: `Status kartu SD: ${statusStr}`,
+    };
+  }
+
+  const match = statusStr.match(/([\d.]+)\s*(MB|GB|KB)?/i);
+  if (match && !isNaN(parseFloat(match[1]))) {
+    const numVal = parseFloat(match[1]);
+    const unit = (match[2] || 'MB').toUpperCase();
+
+    let freeMb = numVal;
+    if (unit === 'GB') freeMb = numVal * 1024;
+    else if (unit === 'KB') freeMb = numVal / 1024;
+
+    // Default 4 GB (4096 MB); auto-scale nominal size only if free space exceeds 4 GB
+    let totalGb = defaultTotalGb;
+    if (freeMb > 32768) totalGb = 64;
+    else if (freeMb > 16384) totalGb = 32;
+    else if (freeMb > 8192) totalGb = 16;
+    else if (freeMb > 4096) totalGb = 8;
+
+    const totalMb = totalGb * 1024;
+    const clampedFreeMb = Math.min(totalMb, Math.max(0, freeMb));
+    const usedMb = Math.max(0, totalMb - clampedFreeMb);
+    const usedPercent = parseFloat(((usedMb / totalMb) * 100).toFixed(1));
+
+    const freeLabel =
+      clampedFreeMb >= 1024
+        ? `${(clampedFreeMb / 1024).toFixed(2)} GB free of ${totalGb} GB`
+        : `${Math.round(clampedFreeMb)} MB free of ${totalGb} GB`;
+
+    return {
+      raw: statusStr,
+      isError: false,
+      hasNumericSpace: true,
+      freeMb: Math.round(clampedFreeMb),
+      totalMb,
+      totalGb,
+      usedMb: Math.round(usedMb),
+      usedPercent,
+      freeLabel,
+      detailTooltip: `Terpakai: ${Math.round(usedMb)} MB (${usedPercent}%) • Tersisa: ${Math.round(clampedFreeMb)} MB dari ${totalMb} MB (${totalGb} GB)`,
+    };
+  }
+
+  return {
+    raw: statusStr,
+    isError: false,
+    hasNumericSpace: false,
+    freeMb: defaultTotalGb * 1024,
+    totalMb: defaultTotalGb * 1024,
+    totalGb: defaultTotalGb,
+    usedMb: 0,
+    usedPercent: 0,
+    freeLabel: `${defaultTotalGb} GB Ready`,
+    detailTooltip: `Status kartu SD: ${statusStr} (Kapasitas ${defaultTotalGb} GB)`,
+  };
+}
+
+/**
  * Calculate System Diagnostics
  */
 export function calculateDiagnostics(latestRecord) {
@@ -611,6 +688,7 @@ export function calculateDiagnostics(latestRecord) {
       wifiRssi: -90,
       wifiQuality: 'Weak',
       sdStatus: 'ERROR',
+      sdStorage: parseSdStorageInfo('ERROR'),
       lastSeenWib: '-',
       lastSeenUtc: '-',
     };
@@ -666,6 +744,8 @@ export function calculateDiagnostics(latestRecord) {
   else if (rssi >= -75) wifiQuality = 'Good';
   else if (rssi >= -85) wifiQuality = 'Fair';
 
+  const sdStatusRaw = latestRecord.sd_status || 'MOUNTED';
+
   return {
     isOnline,
     statusLabel,
@@ -677,7 +757,8 @@ export function calculateDiagnostics(latestRecord) {
     freeHeapKb: (latestRecord.free_heap / 1024).toFixed(1),
     wifiRssi: rssi,
     wifiQuality,
-    sdStatus: latestRecord.sd_status || 'MOUNTED',
+    sdStatus: sdStatusRaw,
+    sdStorage: parseSdStorageInfo(sdStatusRaw, 4),
     lastSeenWib: latestRecord.timestamp || '-',
     lastSeenUtc: latestRecord.timestampUtc || '-',
   };
